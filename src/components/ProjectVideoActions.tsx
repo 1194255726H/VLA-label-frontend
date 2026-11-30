@@ -22,9 +22,12 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
   const canRelease = canManage && human && videoAssigned(video) && (tab === '' || tab === 'human_processing')
   const canCopy = canManage && tab !== 'cancelled'
   const canCancel = canManage && !['completed', 'cancelled'].includes(video.stage || '')
+  const canRetry = canManage && video.stage === 'pre_annotation' && failed && ['', 'pre_annotation', 'abnormal'].includes(tab)
+  const canRecut = canManage && video.stage === 'cutting' && failed && (tab === '' || tab === 'abnormal')
   const missing = '暂不可用：尚未提供此操作的后端接口'
-  async function perform(operation: 'retry' | 'cancel' | 'release' | 'delete') {
+  async function perform(operation: 'retry' | 'recut' | 'cancel' | 'release' | 'delete') {
     if (busyRef.current) return
+    if (operation === 'retry' && !canRetry || operation === 'recut' && !canRecut) return
     if (operation === 'delete' && (!window.confirm(`确认删除“${video.filename}”？删除后该数据将从数据集中移除。`))) return
     if (operation === 'release') {
       if (!canRelease || !window.confirm(`确认释放“${video.filename}”？释放后将解除当前分配，返回分配池。`)) return
@@ -39,6 +42,9 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
         if (!video.preAnnotationJobId) throw new Error('接口未返回预标注任务 ID，无法重试')
         await annotationDataApi.retryPreAnnotation(video.preAnnotationJobId)
         onMessage('已提交重试 AI 预处理')
+      } else if (operation === 'recut') {
+        await annotationDataApi.forceRecut(video.id)
+        onMessage('已提交重新切割')
       } else if (operation === 'release') {
         await annotationDataApi.releaseVideo(video.projectId || projectId, video.id)
         onMessage('数据已释放，已返回分配池')
@@ -60,9 +66,9 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
     {canProcess && <button type="button" disabled={busy} onClick={() => onNavigate(url)}>处理</button>}
     {canManage && video.stage === 'completed' && <button type="button" disabled={busy} onClick={() => onNavigate(`${url}?invalid_only=1`)}>处理</button>}
     {canManage && human && !videoAssigned(video) && <button type="button" disabled title={missing}>分配</button>}
-    {canManage && video.stage === 'pre_annotation' && failed && <button type="button" disabled={busy || !video.preAnnotationJobId} title={!video.preAnnotationJobId ? '接口未返回预标注任务 ID' : undefined} onClick={() => void perform('retry')}>{busy ? '处理中…' : '重试 AI 预处理'}</button>}
+    {canRetry && <button type="button" disabled={busy || !video.preAnnotationJobId} title={!video.preAnnotationJobId ? '接口未返回预标注任务 ID' : undefined} onClick={() => void perform('retry')}>{busy ? '处理中…' : '重试 AI 预处理'}</button>}
     {canManage && video.stage === 'model_description' && failed && <><button type="button" disabled title={missing}>重新生成</button>{(tab === '' || tab === 'abnormal') && <button type="button" disabled title={missing}>人工修改</button>}</>}
-    {canManage && video.stage === 'cutting' && failed && (tab === '' || tab === 'abnormal') && <><button type="button" disabled title={missing}>分配返修</button><button type="button" disabled title={missing}>重新切割</button></>}
+    {canRecut && <><button type="button" disabled title={missing}>分配返修</button><button type="button" disabled={busy || !video.id} onClick={() => void perform('recut')}>{busy ? '处理中…' : '重新切割'}</button></>}
     <RowActionMenu disabled={busy}>
       {canCopy && <button type="button" disabled={busy} onClick={onCopy}>复制</button>}
       {canRelease && <button type="button" disabled={busy} title="解除分配，返回分配池" onClick={() => void perform('release')}>释放</button>}

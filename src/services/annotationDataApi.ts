@@ -80,6 +80,11 @@ export const annotationDataApi = {
     if (runtimeConfig.apiMode === 'mock') { await delay(); return }
     await request(`/api/pre-annotation-jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST', body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}) })
   },
+  async forceRecut(videoId: string): Promise<void> {
+    if (!/^\d+$/.test(videoId) || !Number.isSafeInteger(Number(videoId)) || Number(videoId) <= 0) throw new Error('缺少有效的视频记录 ID，无法重新切割')
+    if (runtimeConfig.apiMode === 'mock') { await delay(); return }
+    await request(`/api/cutting/videos/${encodeURIComponent(videoId)}/force-recut`, { method: 'POST' })
+  },
   async sceneFilters(projectId: string): Promise<Array<{ id: string; name: string; children: Array<{ id: string; name: string }> }>> {
     if (runtimeConfig.apiMode === 'mock') {
       await delay()
