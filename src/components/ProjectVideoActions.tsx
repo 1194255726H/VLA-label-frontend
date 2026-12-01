@@ -8,10 +8,11 @@ import { annotationApi } from '../services/annotationApi'
 import { annotationDataApi } from '../services/annotationDataApi'
 import { useRef, useState } from 'react'
 
-export function ProjectVideoActions({ video, tab, projectId, accountId, canManage, completionNode, onNavigate, onCopy, onChanged, onDeleted, onMessage }: {
+export function ProjectVideoActions({ video, tab, projectId, accountId, canManage, completionNode, onNavigate, onCopy, onChanged, onDeleted, onAssign, onMessage }: {
   video: VideoListItem; tab: VideoTab; projectId: string; accountId: string; canManage: boolean; completionNode?: string
   onNavigate: (path: string) => void; onCopy: () => void; onChanged: () => void; onMessage: (message: string) => void
   onDeleted?: () => void
+  onAssign: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -65,7 +66,7 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
     <button type="button" disabled={busy || !video.id} onClick={() => onNavigate(`${url}?readonly=1`)}><Eye size={15} />查看</button>
     {canProcess && <button type="button" disabled={busy} onClick={() => onNavigate(url)}>处理</button>}
     {canManage && video.stage === 'completed' && <button type="button" disabled={busy} onClick={() => onNavigate(`${url}?invalid_only=1`)}>处理</button>}
-    {canManage && human && !videoAssigned(video) && <button type="button" disabled title={missing}>分配</button>}
+    {canManage && human && !videoAssigned(video) && <button type="button" disabled={busy} onClick={onAssign}>分配</button>}
     {canRetry && <button type="button" disabled={busy || !video.preAnnotationJobId} title={!video.preAnnotationJobId ? '接口未返回预标注任务 ID' : undefined} onClick={() => void perform('retry')}>{busy ? '处理中…' : '重试 AI 预处理'}</button>}
     {canManage && video.stage === 'model_description' && failed && <><button type="button" disabled title={missing}>重新生成</button>{(tab === '' || tab === 'abnormal') && <button type="button" disabled title={missing}>人工修改</button>}</>}
     {canRecut && <><button type="button" disabled title={missing}>分配返修</button><button type="button" disabled={busy || !video.id} onClick={() => void perform('recut')}>{busy ? '处理中…' : '重新切割'}</button></>}

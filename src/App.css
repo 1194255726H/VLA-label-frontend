@@ -879,3 +879,12 @@
 .collapsible-filter-field>label { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #66758a; font-size: 11px; }
 .collapsible-filter-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
 .filter-expand-button { display: inline-flex; min-width: 56px; height: 34px; padding: 0; align-items: center; justify-content: center; gap: 3px; border: 0; color: #2563eb; background: transparent; font-size: 12px; white-space: nowrap; }
+
+.video-assign-form { min-height: 160px; padding: 4px 0 24px; }
+.video-assign-form>p { margin: 0 0 12px; color: #71839a; font-size: 12px; overflow-wrap: anywhere; }
+.video-assign-form>label { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; color: #42536a; font-size: 13px; }
+.video-assign-form>label b { color: #e34950; }
+.video-assign-form .project-supplier-input { min-height: 40px; }
+.video-assign-form .project-supplier-input>input { height: 40px; padding: 0 12px; font-size: 13px; }
+.video-assign-form .inline-error { margin-top: 14px; color: #cf3f50; }
+.video-assign-form>.video-assign-empty { margin-top: 12px; }

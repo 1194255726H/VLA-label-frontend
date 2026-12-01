@@ -1,3 +1,4 @@
+import { VideoAssignModal } from '../components/VideoAssignModal'
 import { CollapsibleFilterForm } from '../components/CollapsibleFilterForm'
 import { DateRangePicker } from '../components/DateRangePicker'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -40,6 +41,7 @@ function ExecutionStatus({ video, stage }: { video: VideoListItem; stage: Machin
 }
 
 function ProjectVideoData({ session, projectId }: { session: SessionResponse; projectId: string }) {
+  const [assignVideo, setAssignVideo] = useState<VideoListItem>()
   const navigate = useNavigate()
   const [items, setItems] = useState<VideoListItem[]>([])
   const [projectDetail, setProjectDetail] = useState<ManagedProject>()
@@ -192,7 +194,7 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
       case 'cancelReasons': return video.cancelledReasons?.join('、') || '-'
       case 'cancelBy': return video.cancelledByName || video.cancelledById || '-'
       case 'cancelAt': return video.cancelledAt ? formatDateTime(video.cancelledAt) : '-'
-      case 'operations': return <ProjectVideoActions video={video} tab={stageTab} projectId={projectId} accountId={String(session.account.id)} canManage={canManage} completionNode={project?.completionNode} onNavigate={navigate} onCopy={() => setCopySelection({ projectId, ids: [video.id] })} onChanged={loadVideos} onDeleted={() => { toggleSelection([video.id], false); setCollectorReload((value) => value + 1) }} onMessage={setToast} />
+      case 'operations': return <ProjectVideoActions video={video} tab={stageTab} projectId={projectId} accountId={String(session.account.id)} canManage={canManage} completionNode={project?.completionNode} onNavigate={navigate} onCopy={() => setCopySelection({ projectId, ids: [video.id] })} onAssign={() => setAssignVideo(video)} onChanged={loadVideos} onDeleted={() => { toggleSelection([video.id], false); setCollectorReload((value) => value + 1) }} onMessage={setToast} />
     }
   }
   function executionFilter(stage: MachineStage) { return <label key={stage}><span>{machineLabels[stage]}</span><div className="filter-control"><select aria-label={machineLabels[stage]} value={input.executions[stage]} onChange={(event) => patch({ executions: { ...input.executions, [stage]: event.target.value as VideoListFilters['executions'][MachineStage] } })}><option value="">全部</option>{executionStates.map((status) => <option key={status} value={status}>{videoStageStatusLabels[status]}</option>)}</select></div></label> }
@@ -226,6 +228,7 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
     </tbody></table></div>
     <footer className="management-footer"><span>共 {total} 条{selectedIds.size > 0 && <> · 已选 {selectedIds.size} 条（含其他页）<button className="clear-video-selection" type="button" disabled={exporting} onClick={() => { rowSelection.reset(); setSelectedVideos({ projectId, ids: new Set() }) }}>清空选择</button></>}</span><PaginationJump page={page} pages={pages} disabled={tableLoading} onChange={setPage} pageSize={pageSize} onPageSizeChange={(size) => { setPageSize(size); setPage(1) }} /></footer>
   </section></section>
+    {assignVideo && <VideoAssignModal key={assignVideo.id} projectId={projectId} video={assignVideo} onClose={() => setAssignVideo(undefined)} onAssigned={() => { setAssignVideo(undefined); loadVideos(); setToast('分配成功') }} />}
     {manualSyncOpen && <ManualFleetSyncModal key={projectId} projectId={projectId} projectName={project?.name || '数据集'} supplierName={project?.supplier?.name} onClose={() => setManualSyncOpen(false)} onSynced={(message) => { setManualSyncOpen(false); refreshData(); setToast(message) }} />}
     {copySelection?.projectId === projectId && <VideoCopyModal key={projectId} ids={copySelection.ids} currentProductId={project?.productId} session={session} onClose={() => setCopySelection(undefined)} onCopied={(ids) => { if (ids.length) { toggleSelection(ids, false); refreshData() } }} />}
     {toast && <div className="toast">{toast}</div>}

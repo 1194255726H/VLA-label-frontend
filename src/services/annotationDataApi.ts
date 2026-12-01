@@ -1,7 +1,8 @@
 import { normalizeVideoCopy } from '../utils/videoCopy'
 import { normalizeVideoInvalidation } from '../utils/videoInvalidation'
 import { runtimeConfig } from '../config/runtime'
-import { mockProjects, mockTasks } from '../mocks/data'
+import { mockMembers, mockProjects, mockTasks } from '../mocks/data'
+import { taskNodeApiValues } from '../utils/node'
 import type { ProjectStageStats, ProjectVideoPage, ProjectVideoQuery, TaskNode, VideoListItem, VideoStageStatus } from '../types/api'
 import { request, requestDownload } from './api'
 import { getMockFleetSyncedTasks } from './managementApi'
@@ -10,6 +11,9 @@ import { normalizeVideoStageFields, videoStages, videoStageStatusLabels } from '
 
 const releasedMockVideos = new Set<string>()
 const deletedMockVideos = new Set<string>()
+export interface NodeAssignableUser { id: string; username: string; name: string; teamName: string }
+export type NodeMembers = Partial<Record<TaskNode, NodeAssignableUser[]>>
+const assignedMockVideos = new Map<string, NodeAssignableUser>()
 const pendingStageStatsRequests = new Map<string, Promise<ProjectStageStats>>()
 const pendingVideoListRequests = new Map<string, Promise<ProjectVideoPage>>()
 
@@ -58,10 +62,45 @@ function mockItems(projectId: string): VideoListItem[] {
   const project = mockProjects.find((item) => item.id === projectId) || mockProjects[0]
   const localVideos = mockTasks.map((item, index) => normalize({ id: `video-${index + 1}`, stage: index === 0 ? 'pre_annotation' : item.status === 'completed' ? 'completed' : 'human_processing', stage_status: index === 0 ? 'failed' : 'running', pre_annotation_job_id: index === 0 ? 1001 : undefined, pre_annotation_error: index === 0 ? '二级场景选择失败' : '', device_id: `02:00:00:00:00:${String(index + 1).padStart(2, '0')}`, person_name: ['王龙', '李明'][index % 2], project_id: projectId, project_name: project.name, current_node: item.node, current_assignee_id: item.assignee, status: item.status === 'processing' ? 'in_progress' : item.status === 'pending' ? 'assigned' : item.status, sort_order: index, external_video_id: item.dataId, filename: `${item.dataName}.mp4`, uri: '/temp.mp4', duration: item.totalDuration, file_size: 96978164, storage_status: index === 2 ? 'missing' : index === 4 ? 'unchecked' : 'available', storage_error: index === 2 ? '对象存储中未找到该视频' : '', updated_at: item.updatedAt }))
   const syncedVideos = getMockFleetSyncedTasks(projectId).map((item, index) => normalize({ id: `fleet-video-${item.id}`, stage: 'pre_annotation', stage_status: 'queued', device_id: item.device, person_name: item.operator, project_id: projectId, project_name: project.name, fleet_video_id: item.id, current_node: 'annotation', status: 'pending', sort_order: index, external_video_id: item.externalTaskId, filename: `${item.externalTaskId}.mp4`, duration: item.totalDuration, storage_status: 'unchecked', updated_at: new Date().toISOString() }))
-  return [...syncedVideos, ...localVideos].filter((video) => !deletedMockVideos.has(`${projectId}:${video.id}`)).map((video) => releasedMockVideos.has(`${projectId}:${video.id}`) ? { ...video, assigned: false, currentAssigneeId: undefined, currentAssigneeName: undefined, assignmentSource: '', videoStatus: 'pending' } : video)
+  return [...syncedVideos, ...localVideos].filter((video) => !deletedMockVideos.has(`${projectId}:${video.id}`)).map((video) => {
+    const user = assignedMockVideos.get(`${projectId}:${video.id}`)
+    if (user) return { ...video, assigned: true, currentAssigneeId: user.id, currentAssigneeName: user.name, assignmentSource: 'manual', videoStatus: 'pending' }
+    return releasedMockVideos.has(`${projectId}:${video.id}`) ? { ...video, assigned: false, currentAssigneeId: undefined, currentAssigneeName: undefined, assignmentSource: '', videoStatus: 'pending' } : video
+  })
 }
 
 export const annotationDataApi = {
+  async nodeMembers(projectId: string, signal?: AbortSignal): Promise<NodeMembers> {
+    if (runtimeConfig.apiMode === 'mock') {
+      await delay()
+      const project = mockProjects.find((item) => item.id === projectId)
+      const roles: Record<TaskNode, string> = { annotation: '标注员', review: '质检员', quality: '审核员', acceptance: '验收员' }
+      return Object.fromEntries(Object.entries(roles).map(([node, role]) => [node, mockMembers.filter((user) => user.enabled && user.roles.includes(role) && project && user.projects.includes(project.name)).map((user) => ({ id: user.accountId, username: user.account, name: user.name, teamName: user.team }))]))
+    }
+    const data = await request<{ items: Array<{ node: string; users: Array<{ id: number; username: string; display_name: string; team_name: string }> }> }>(`/api/projects/${encodeURIComponent(projectId)}/node-members`, { signal })
+    const result: NodeMembers = {}
+    for (const item of data.items || []) {
+      const node = (Object.keys(taskNodeApiValues) as TaskNode[]).find((node) => taskNodeApiValues[node] === item.node)
+      if (!node) continue
+      const users = [...(result[node] || []), ...(item.users || []).filter((user) => Number.isSafeInteger(Number(user.id)) && Number(user.id) > 0).map((user) => ({ id: String(user.id), username: user.username || '', name: user.display_name || user.username || String(user.id), teamName: user.team_name || '' }))]
+      result[node] = [...new Map(users.map((user) => [user.id, user])).values()]
+    }
+    return result
+  },
+  async assignVideo(projectId: string, videoId: string, assigneeId: string): Promise<void> {
+    if (!/^\d+$/.test(assigneeId) || !Number.isSafeInteger(Number(assigneeId)) || Number(assigneeId) <= 0) throw new Error('请选择有效的处理人')
+    if (runtimeConfig.apiMode === 'mock') {
+      const video = mockItems(projectId).find((video) => video.id === videoId)
+      const members = await this.nodeMembers(projectId)
+      const user = video?.currentNode && members[video.currentNode]?.find((user) => user.id === assigneeId)
+      if (!video || video.stage !== 'human_processing' || !user) throw new Error('当前数据或处理人不满足分配条件')
+      assignedMockVideos.set(`${projectId}:${videoId}`, user)
+      releasedMockVideos.delete(`${projectId}:${videoId}`)
+      return
+    }
+    if ([projectId, videoId].some((id) => !/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) throw new Error('数据集或视频 ID 无效，请刷新后重试')
+    await request(`/api/projects/${encodeURIComponent(projectId)}/videos/${encodeURIComponent(videoId)}/assign`, { method: 'POST', body: JSON.stringify({ assignee_id: Number(assigneeId) }) })
+  },
   async stageStats(projectId: string): Promise<ProjectStageStats> {
     if (runtimeConfig.apiMode === 'mock') {
       await delay()
@@ -148,6 +187,7 @@ export const annotationDataApi = {
       const video = mockItems(projectId).find((item) => item.id === videoId)
       if (!video || video.stage !== 'human_processing' || !video.currentAssigneeId) throw new Error('仅可释放已分配的人工作业数据')
       releasedMockVideos.add(`${projectId}:${videoId}`)
+      assignedMockVideos.delete(`${projectId}:${videoId}`)
       return
     }
     if ([projectId, videoId].some((id) => !/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) throw new Error('数据集或视频 ID 无效，请刷新后重试')
