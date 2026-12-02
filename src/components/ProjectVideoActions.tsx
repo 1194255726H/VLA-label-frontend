@@ -69,7 +69,7 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
     {canManage && human && !videoAssigned(video) && <button type="button" disabled={busy} onClick={onAssign}>分配</button>}
     {canRetry && <button type="button" disabled={busy || !video.preAnnotationJobId} title={!video.preAnnotationJobId ? '接口未返回预标注任务 ID' : undefined} onClick={() => void perform('retry')}>{busy ? '处理中…' : '重试 AI 预处理'}</button>}
     {canManage && video.stage === 'model_description' && failed && <><button type="button" disabled title={missing}>重新生成</button>{(tab === '' || tab === 'abnormal') && <button type="button" disabled title={missing}>人工修改</button>}</>}
-    {canRecut && <><button type="button" disabled title={missing}>分配返修</button><button type="button" disabled={busy || !video.id} onClick={() => void perform('recut')}>{busy ? '处理中…' : '重新切割'}</button></>}
+    {canRecut && <button type="button" disabled={busy || !video.id} onClick={() => void perform('recut')}>{busy ? '处理中…' : '重新切割'}</button>}
     <RowActionMenu disabled={busy}>
       {canCopy && <button type="button" disabled={busy} onClick={onCopy}>复制</button>}
       {canRelease && <button type="button" disabled={busy} title="解除分配，返回分配池" onClick={() => void perform('release')}>释放</button>}

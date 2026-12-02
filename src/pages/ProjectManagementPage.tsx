@@ -202,7 +202,7 @@ export function ProjectManagementPage({ session }: { session: SessionResponse })
   return <AppShell user={session.account}>
     <section className="management-page">
       <section className="management-panel panel">
-        <header className="management-toolbar"><div className="detail-title"><button className="icon-button bordered" type="button" onClick={() => navigate('/products')} aria-label="返回生产项目"><ArrowLeft size={17} /></button><div><h2>{product?.name || '生产项目'}</h2><p className="hierarchy-caption">生产项目 / 数据集</p></div></div><span>{product?.description}</span></header>
+        <header className="management-toolbar dataset-project-heading"><div className="detail-title"><button className="icon-button bordered" type="button" onClick={() => navigate('/products')} aria-label="返回生产项目"><ArrowLeft size={17} /></button><div><h2 title={product?.name}>{product?.name || '生产项目'}</h2><p className="hierarchy-caption">生产项目 / 数据集</p></div></div>{product?.description && <span className="dataset-project-description" title={product.description}>{product.description}</span>}</header>
         {product && <div className="project-binding-summary"><span>生产项目负责人：<b>{product.ownerName || '-'}</b></span><span>交付时间：<b>{product.deliveryAt || '-'}</b></span><span>配置范围：团队 {product.teams.length} 个 · 标签库 {product.labelLibraries.length} 个 · 对象库 {product.operationLibraries.length} 个</span></div>}
         {loadError && <div className="error-banner"><CircleAlert size={18} />{loadError}</div>}
         <header className="management-toolbar">

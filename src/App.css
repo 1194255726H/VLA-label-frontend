@@ -888,3 +888,13 @@
 .video-assign-form .project-supplier-input>input { height: 40px; padding: 0 12px; font-size: 13px; }
 .video-assign-form .inline-error { margin-top: 14px; color: #cf3f50; }
 .video-assign-form>.video-assign-empty { margin-top: 12px; }
+
+.dataset-project-heading .detail-title { flex: 1 1 0; }
+.dataset-project-heading .detail-title>button { flex: 0 0 auto; }
+.dataset-project-heading .detail-title>div { flex: 1; }
+.dataset-project-description { display: -webkit-box; min-width: 0; max-width: 50%; flex: 0 1 50%; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #71839a; font-size: 12px; line-height: 1.6; }
+@media (max-width: 700px) {
+  .dataset-project-heading { flex-wrap: wrap; }
+  .dataset-project-heading .detail-title { flex-basis: 100%; }
+  .dataset-project-description { max-width: 100%; flex-basis: 100%; }
+}
