@@ -25,7 +25,7 @@ function normalizeScene(value: unknown) { if (!value || typeof value !== 'object
 function normalizeSupplier(value: unknown) { if (!value || typeof value !== 'object') return undefined; const item = value as Record<string, unknown>; return { id: String(item.id || ''), fleetSupplierId: String(item.fleet_supplier_id || ''), name: String(item.name || ''), code: String(item.code || ''), type: String(item.type || '') } }
 
 function normalizeNode(value: unknown): TaskNode {
-  const raw = String(value || 'annotation')
+  const raw = String(value || '')
   const nodeMap: Record<string, TaskNode> = { '标注': 'annotation', '质检': 'review', '审核': 'quality', '验收': 'acceptance', quality_check: 'review', review: 'quality' }
   return nodeMap[raw] || raw as TaskNode
 }
@@ -38,6 +38,7 @@ function executionStatus(value: unknown): VideoStageStatus | null | undefined {
 function normalize(item: Record<string, unknown>): VideoListItem {
   return {
     ...normalizeVideoStageFields(item),
+    preAnnotationUrgentAt: optionalString(item.pre_annotation_urgent_at), modelDescriptionUrgentAt: optionalString(item.model_description_urgent_at),
     preAnnotationStatus: executionStatus(item.pre_annotation_status),
     modelDescriptionStatus: executionStatus(item.model_description_status),
     cuttingStatus: executionStatus(item.cutting_status),
@@ -87,7 +88,7 @@ export const annotationDataApi = {
     }
     return result
   },
-  async assignVideo(projectId: string, videoId: string, assigneeId: string): Promise<void> {
+  async assignVideo(projectId: string, videoId: string, assigneeId: string, node?: TaskNode): Promise<void> {
     if (!/^\d+$/.test(assigneeId) || !Number.isSafeInteger(Number(assigneeId)) || Number(assigneeId) <= 0) throw new Error('请选择有效的处理人')
     if (runtimeConfig.apiMode === 'mock') {
       const video = mockItems(projectId).find((video) => video.id === videoId)
@@ -99,7 +100,7 @@ export const annotationDataApi = {
       return
     }
     if ([projectId, videoId].some((id) => !/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) throw new Error('数据集或视频 ID 无效，请刷新后重试')
-    await request(`/api/projects/${encodeURIComponent(projectId)}/videos/${encodeURIComponent(videoId)}/assign`, { method: 'POST', body: JSON.stringify({ assignee_id: Number(assigneeId) }) })
+    await request(`/api/projects/${encodeURIComponent(projectId)}/videos/${encodeURIComponent(videoId)}/assign`, { method: 'POST', body: JSON.stringify({ assignee_id: Number(assigneeId), ...(node ? { node: taskNodeApiValues[node] } : {}) }) })
   },
   async stageStats(projectId: string): Promise<ProjectStageStats> {
     if (runtimeConfig.apiMode === 'mock') {
@@ -191,7 +192,7 @@ export const annotationDataApi = {
       return
     }
     if ([projectId, videoId].some((id) => !/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) throw new Error('数据集或视频 ID 无效，请刷新后重试')
-    await request(`/api/projects/${encodeURIComponent(projectId)}/videos/${encodeURIComponent(videoId)}/release`, { method: 'POST' })
+    await request(`/api/projects/${encodeURIComponent(projectId)}/videos/${encodeURIComponent(videoId)}/release`, { method: 'POST', body: '{}' })
   },
   async exportVideos(projectId: string, videoIds: string[]): Promise<{ blob: Blob; filename: string }> {
     const ids = [...new Set(videoIds)].filter(Boolean)

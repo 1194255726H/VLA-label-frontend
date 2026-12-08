@@ -100,6 +100,7 @@ function normalizeProject(item: Record<string, unknown>): ManagedProject {
   const annotationGuideline = normalizeAnnotationGuideline(item.annotation_guideline ?? item.annotationGuideline ?? workConfig.annotation_guideline)
   return {
     ...productReference(item),
+    preAnnotationEnabled: workConfig.pre_annotation_enabled !== false, modelDescriptionEnabled: workConfig.model_description_enabled !== false,
     supplier: normalizeSupplier(item.supplier) || null, fleetSupplierId: item.fleet_supplier_id == null ? undefined : String(item.fleet_supplier_id), autoSyncTime: item.auto_sync_time == null ? null : String(item.auto_sync_time),
     invalidIntervalList: normalizeInvalidIntervalList(item.invalid_interval_list),
     id: String(item.id || item.projectId || ''), code: String(item.code || item.projectCode || ''), name: String(item.name || item.projectName || ''), desc: String(item.desc || item.description || ''), duration: num(item.duration ?? item.duration_seconds ?? item.video_duration),
@@ -184,7 +185,7 @@ export const projectApi = {
       : payload.annotationGuideline?.type === 'file'
         ? { type: 'file', ...(payload.annotationGuideline.displayName.trim() ? { display_name: payload.annotationGuideline.displayName } : {}), url: payload.annotationGuideline.url }
         : null
-    const body = { ...(!payload.projectId ? { product_id: Number(payload.productId) } : {}), ...(changingSupplier ? { supplier_id: payload.supplierId ? Number(payload.supplierId) : null, fleet_supplier_id: payload.fleetSupplierId ? Number(payload.fleetSupplierId) : null } : {}), name: payload.name, description: payload.desc, team_ids: payload.teams.map(Number), owner_id: payload.owner ? Number(payload.owner) : '', delivery_at: payload.deliveryAt || null, completion_node: nodeValues[payload.completionNode], model_generation_node: nodeValues[payload.modelGenerationNode], assignment_strategy: payload.assignmentStrategy, active_task_limit: 10, label_library_ids: payload.labelLibraryIds.map(Number), operation_library_id: Number(payload.operationLibraryId), annotation_guideline: annotationGuideline }
+    const body = { pre_annotation_enabled: payload.preAnnotationEnabled ?? true, model_description_enabled: payload.modelDescriptionEnabled ?? true, ...(!payload.projectId ? { product_id: Number(payload.productId) } : {}), ...(changingSupplier ? { supplier_id: payload.supplierId ? Number(payload.supplierId) : null, fleet_supplier_id: payload.fleetSupplierId ? Number(payload.fleetSupplierId) : null } : {}), name: payload.name, description: payload.desc, team_ids: payload.teams.map(Number), owner_id: payload.owner ? Number(payload.owner) : '', delivery_at: payload.deliveryAt || null, completion_node: nodeValues[payload.completionNode], model_generation_node: nodeValues[payload.modelGenerationNode], assignment_strategy: payload.assignmentStrategy, active_task_limit: 10, label_library_ids: payload.labelLibraryIds.map(Number), operation_library_id: Number(payload.operationLibraryId), annotation_guideline: annotationGuideline }
     await request(payload.projectId ? `/api/projects/${encodeURIComponent(payload.projectId)}` : '/api/projects/', { method: payload.projectId ? 'PATCH' : 'POST', body: JSON.stringify(body) })
     return this.list(payload.productId)
   },

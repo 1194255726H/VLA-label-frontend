@@ -13,6 +13,7 @@ export function normalizeProduct(value: unknown): Product {
   const data = record(value)
   const owner = record(data.owner)
   return {
+    preAnnotationEnabled: data.pre_annotation_enabled !== false, modelDescriptionEnabled: data.model_description_enabled !== false,
     id: String(data.id), name: String(data.name || ''), description: String(data.description || ''), status: data.status as ProductStatus,
     ownerId: String(owner.id ?? data.owner_id ?? ''), ownerName: String(owner.display_name || owner.username || ''),
     teams: associations(data.teams), labelLibraries: associations(data.label_libraries), operationLibraries: associations(data.operation_libraries), deliveryAt: String(data.delivery_at || ''),
@@ -68,12 +69,12 @@ export const productApi = {
       if (existing && [
         [existing.teams, payload.teamIds], [existing.labelLibraries, payload.labelLibraryIds], [existing.operationLibraries, payload.operationLibraryIds],
       ].some(([old, ids]) => (old as ProductAssociation[]).some((item) => item.inUse && !(ids as string[]).includes(item.id)))) throw new Error('已被子数据集使用的团队、标签库或对象库不能移除')
-      const raw = { id: id || String(Date.now()), name: payload.name.trim(), description: payload.description, delivery_at: payload.deliveryAt || null, status: existing?.status || 'not_started', owner: { id: payload.ownerId, display_name: mockMembers.find((member) => member.accountId === payload.ownerId)?.name }, teams: payload.teamIds.map((teamId) => ({ id: teamId, name: mockTeams.find((team) => team.id === teamId)?.name })), label_libraries: payload.labelLibraryIds.map((libraryId) => ({ id: libraryId, name: mockLabelLibraries.find((library) => library.id === libraryId)?.name })), operation_libraries: payload.operationLibraryIds.map((libraryId) => ({ id: libraryId, name: '常用操作对象库' })) }
+      const raw = { pre_annotation_enabled: payload.preAnnotationEnabled ?? true, model_description_enabled: payload.modelDescriptionEnabled ?? true, id: id || String(Date.now()), name: payload.name.trim(), description: payload.description, delivery_at: payload.deliveryAt || null, status: existing?.status || 'not_started', owner: { id: payload.ownerId, display_name: mockMembers.find((member) => member.accountId === payload.ownerId)?.name }, teams: payload.teamIds.map((teamId) => ({ id: teamId, name: mockTeams.find((team) => team.id === teamId)?.name })), label_libraries: payload.labelLibraryIds.map((libraryId) => ({ id: libraryId, name: mockLabelLibraries.find((library) => library.id === libraryId)?.name })), operation_libraries: payload.operationLibraryIds.map((libraryId) => ({ id: libraryId, name: '常用操作对象库' })) }
       const next = normalizeProduct(raw)
       mockProducts = existing ? mockProducts.map((item) => item.id === id ? next : item) : [next, ...mockProducts]
       return
     }
-    const body = { name: payload.name.trim(), description: payload.description, delivery_at: payload.deliveryAt || null, owner_id: Number(payload.ownerId), team_ids: payload.teamIds.map(Number), label_library_ids: payload.labelLibraryIds.map(Number), operation_library_ids: payload.operationLibraryIds.map(Number) }
+    const body = { pre_annotation_enabled: payload.preAnnotationEnabled ?? true, model_description_enabled: payload.modelDescriptionEnabled ?? true, name: payload.name.trim(), description: payload.description, delivery_at: payload.deliveryAt || null, owner_id: Number(payload.ownerId), team_ids: payload.teamIds.map(Number), label_library_ids: payload.labelLibraryIds.map(Number), operation_library_ids: payload.operationLibraryIds.map(Number) }
     try {
       await request(id ? `/api/products/${encodeURIComponent(id)}` : '/api/products/', { method: id ? 'PATCH' : 'POST', body: JSON.stringify(body) })
     } catch (failure) {

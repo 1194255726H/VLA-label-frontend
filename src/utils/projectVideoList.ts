@@ -70,7 +70,7 @@ export function humanStatus(video: VideoListItem) {
 export function machineStatus(video: VideoListItem, stage: MachineStage) {
   const independent = { pre_annotation: video.preAnnotationStatus, model_description: video.modelDescriptionStatus, cutting: video.cuttingStatus }[stage]
   const status = independent === undefined && video.stage === stage ? video.stageStatus : independent
-  return status && executionStates.includes(status) ? status : undefined
+  return status && (executionStates.includes(status) || status === 'skipped') ? status : undefined
 }
 function dayStart(value: string) { return Date.parse(`${value}T00:00:00+08:00`) }
 export function matchesVideoFilters(video: VideoListItem, filters: VideoListFilters, tab: VideoTab) {

@@ -898,3 +898,15 @@
   .dataset-project-heading .detail-title { flex-basis: 100%; }
   .dataset-project-description { max-width: 100%; flex-basis: 100%; }
 }
+
+.ai-feature-fields { display: flex; min-width: 0; flex-wrap: wrap; gap: 16px; padding: 12px; border: 1px solid #d6e0ec; border-radius: 5px; }
+.ai-feature-fields legend { padding: 0 4px; color: #42536a; font-size: 12px; }
+.ai-feature-fields>label { display: inline-flex; align-items: center; gap: 8px; color: #42536a; font-size: 12px; }
+.ai-feature-fields input[type=checkbox] { width: 15px; height: 15px; min-height: 15px; margin: 0; padding: 0; accent-color: #2563eb; }
+.ai-urgent-badge { display: inline-block; margin-left: 6px; padding: 1px 5px; color: #cf3f50; background: #fff0ef; border-radius: 3px; font-size: 10px; font-weight: 500; }
+.video-batch-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--border); background: #f5f9ff; color: #526278; font-size: 12px; }
+.video-batch-form { display: flex; flex-direction: column; gap: 16px; max-height: 65vh; overflow-y: auto; padding: 2px 0 24px; }
+.video-batch-form>label { display: flex; flex-direction: column; gap: 10px; }
+.video-batch-form .project-supplier-input>input { height: 40px; padding: 0 12px; }
+.video-batch-form p { margin: 0; font-size: 12px; line-height: 1.7; }
+.video-batch-form .inline-error { color: #cf3f50; }

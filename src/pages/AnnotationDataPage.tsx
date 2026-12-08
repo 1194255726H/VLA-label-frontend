@@ -1,3 +1,5 @@
+import { VideoBatchModal, type VideoBatchAction } from '../components/VideoBatchModal'
+import { AiUrgencyBadge } from '../components/AiUrgencyBadge'
 import { VideoAssignModal } from '../components/VideoAssignModal'
 import { CollapsibleFilterForm } from '../components/CollapsibleFilterForm'
 import { DateRangePicker } from '../components/DateRangePicker'
@@ -41,6 +43,7 @@ function ExecutionStatus({ video, stage }: { video: VideoListItem; stage: Machin
 }
 
 function ProjectVideoData({ session, projectId }: { session: SessionResponse; projectId: string }) {
+  const [batchAction, setBatchAction] = useState<{ action: VideoBatchAction; ids: string[]; single?: boolean }>()
   const [assignVideo, setAssignVideo] = useState<VideoListItem>()
   const navigate = useNavigate()
   const [items, setItems] = useState<VideoListItem[]>([])
@@ -174,7 +177,7 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
   }
   function renderCell(column: VideoColumn, video: VideoListItem): ReactNode {
     switch (column) {
-      case 'name': return <div className="entity-name"><strong title={video.filename}>{video.filename}</strong><VideoInvalidationBadge video={video} /><VideoCopyBadge video={video} /><small>ID: {video.id}</small></div>
+      case 'name': return <div className="entity-name"><strong title={video.filename}>{video.filename} <AiUrgencyBadge video={video} /></strong><VideoInvalidationBadge video={video} /><VideoCopyBadge video={video} /><small>ID: {video.id}</small></div>
       case 'scene': return <VideoSceneEditor key={`${projectId}:${video.id}`} variant="table" workspace={{ ...video, projectId: video.projectId || projectId, videoId: video.id }} canEdit onUpdated={() => { loadVideos(); setToast('场景信息已更新') }} />
       case 'stage': return videoStages.find((item) => item.value === video.stage)?.label || '-'
       case 'node': return video.stage === 'human_processing' && nodeLabels[video.currentNode] ? <span className={`node-tag ${nodeToneByLabel(nodeLabels[video.currentNode])}`}>{nodeLabels[video.currentNode]}</span> : '-'
@@ -194,7 +197,7 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
       case 'cancelReasons': return video.cancelledReasons?.join('、') || '-'
       case 'cancelBy': return video.cancelledByName || video.cancelledById || '-'
       case 'cancelAt': return video.cancelledAt ? formatDateTime(video.cancelledAt) : '-'
-      case 'operations': return <ProjectVideoActions video={video} tab={stageTab} projectId={projectId} accountId={String(session.account.id)} canManage={canManage} completionNode={project?.completionNode} onNavigate={navigate} onCopy={() => setCopySelection({ projectId, ids: [video.id] })} onAssign={() => setAssignVideo(video)} onChanged={loadVideos} onDeleted={() => { toggleSelection([video.id], false); setCollectorReload((value) => value + 1) }} onMessage={setToast} />
+      case 'operations': return <ProjectVideoActions video={video} tab={stageTab} projectId={projectId} accountId={String(session.account.id)} canManage={canManage} completionNode={project?.completionNode} onNavigate={navigate} onCopy={() => setCopySelection({ projectId, ids: [video.id] })} isOwner={project?.ownerId === String(session.account.id)} onAssign={() => setAssignVideo(video)} onRelease={() => setBatchAction({ action: 'release', ids: [video.id], single: true })} onUrgent={() => setBatchAction({ action: 'urgent', ids: [video.id], single: true })} onSkip={() => setBatchAction({ action: 'skip', ids: [video.id], single: true })} onChanged={loadVideos} onDeleted={() => { toggleSelection([video.id], false); setCollectorReload((value) => value + 1) }} onMessage={setToast} />
     }
   }
   function executionFilter(stage: MachineStage) { return <label key={stage}><span>{machineLabels[stage]}</span><div className="filter-control"><select aria-label={machineLabels[stage]} value={input.executions[stage]} onChange={(event) => patch({ executions: { ...input.executions, [stage]: event.target.value as VideoListFilters['executions'][MachineStage] } })}><option value="">全部</option>{executionStates.map((status) => <option key={status} value={status}>{videoStageStatusLabels[status]}</option>)}</select></div></label> }
@@ -206,6 +209,7 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
       const stats = stageStats.key === statsKey ? stageStats.data : undefined, count = tab.value === '' ? stats?.total : stats?.items.find((item) => item.stage === tab.value)?.count ?? (stats ? 0 : undefined)
       return <button key={tab.value || 'all'} type="button" className={stageTab === tab.value ? 'active' : ''} onClick={() => changeTab(tab.value as VideoTab)}>{tab.label}{tab.value !== 'abnormal' && <span>{count ?? '—'}</span>}</button>
     })}</div><div className="project-video-toolbar-actions">{canManage && stageTab !== 'cancelled' && <button className="secondary-button" type="button" disabled={!selectedIds.size} onClick={() => setCopySelection({ projectId, ids: [...selectedIds] })}>批量复制（{selectedIds.size}）</button>}<button className="secondary-button" type="button" disabled={tableLoading} onClick={refreshData}>刷新</button><button className="secondary-button" type="button" disabled={!selectedIds.size || exporting} onClick={() => void exportSelected()}><Download size={16} />{exporting ? '正在导出…' : '导出 CSV'}</button><button className="primary-button" type="button" onClick={() => setManualSyncOpen(true)}><Database size={16} />手动同步</button></div></div>
+    {canManage && selectedIds.size > 0 && <div className="video-batch-toolbar"><span>已选择 {selectedIds.size} 条数据</span>{(['assign', 'release', 'urgent', 'skip'] as VideoBatchAction[]).filter((action) => action !== 'urgent' || stageTab !== 'completed').map((action) => <button type="button" className="secondary-button compact" key={action} disabled={tableLoading} onClick={() => setBatchAction({ action, ids: [...selectedIds] })}>{{ assign: '批量分配', release: '批量释放', urgent: '批量加急', skip: '批量跳过' }[action]}</button>)}</div>}
     <CollapsibleFilterForm onSubmit={(event) => { event.preventDefault(); search() }} onReset={() => { setInput(emptyVideoFilters()); setFilters(emptyVideoFilters()); setPage(1) }}>
       <label><span>数据名称</span><div className="filter-control"><Search size={16} /><input value={input.name} onChange={(event) => patch({ name: event.target.value })} placeholder="请输入数据名称或 ID" /></div></label>
       <div className="project-video-multi-filter"><span>采集人</span><SearchableMultiSelect label="采集人" clearSearchOnSelect value={input.collectors} options={collectorOptions} loading={collectorsLoading} onChange={(collectors) => patch({ collectors })} />{!collectorsLoading && collectorData.error && <small className="inline-error">{collectorData.error}<button type="button" onClick={() => setCollectorReload((value) => value + 1)}>重试</button></small>}</div>
@@ -228,7 +232,8 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
     </tbody></table></div>
     <footer className="management-footer"><span>共 {total} 条{selectedIds.size > 0 && <> · 已选 {selectedIds.size} 条（含其他页）<button className="clear-video-selection" type="button" disabled={exporting} onClick={() => { rowSelection.reset(); setSelectedVideos({ projectId, ids: new Set() }) }}>清空选择</button></>}</span><PaginationJump page={page} pages={pages} disabled={tableLoading} onChange={setPage} pageSize={pageSize} pageSizeOptions={[10, 20, 50, 100, 1000]} onPageSizeChange={(size) => { setPageSize(size); setPage(1) }} /></footer>
   </section></section>
-    {assignVideo && <VideoAssignModal key={assignVideo.id} projectId={projectId} video={assignVideo} onClose={() => setAssignVideo(undefined)} onAssigned={() => { setAssignVideo(undefined); loadVideos(); setToast('分配成功') }} />}
+    {batchAction && <VideoBatchModal key={`${batchAction.action}:${batchAction.ids.join(',')}`} projectId={projectId} action={batchAction.action} ids={batchAction.ids} single={batchAction.single} onClose={() => setBatchAction(undefined)} onChanged={(message, ids) => { loadVideos(); toggleSelection(ids, false); setToast(message) }} />}
+    {assignVideo && <VideoAssignModal key={assignVideo.id} projectId={projectId} video={assignVideo} onStale={(message) => { setAssignVideo(undefined); loadVideos(); setToast(message) }} onClose={() => setAssignVideo(undefined)} onAssigned={() => { setAssignVideo(undefined); loadVideos(); setToast('分配成功') }} />}
     {manualSyncOpen && <ManualFleetSyncModal key={projectId} projectId={projectId} projectName={project?.name || '数据集'} supplierName={project?.supplier?.name} onClose={() => setManualSyncOpen(false)} onSynced={(message) => { setManualSyncOpen(false); refreshData(); setToast(message) }} />}
     {copySelection?.projectId === projectId && <VideoCopyModal key={projectId} ids={copySelection.ids} currentProductId={project?.productId} session={session} onClose={() => setCopySelection(undefined)} onCopied={(ids) => { if (ids.length) { toggleSelection(ids, false); refreshData() } }} />}
     {toast && <div className="toast">{toast}</div>}

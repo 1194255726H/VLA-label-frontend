@@ -87,6 +87,8 @@ export interface ProjectStageStats {
 }
 
 export interface VideoListItem extends VideoCopySource {
+  preAnnotationUrgentAt?: string | null
+  modelDescriptionUrgentAt?: string | null
   preAnnotationStatus?: VideoStageStatus | null
   modelDescriptionStatus?: VideoStageStatus | null
   cuttingStatus?: VideoStageStatus | null
@@ -250,6 +252,10 @@ export type ProjectStatus = 'not-started' | 'running' | 'paused' | 'finished' | 
 export type ProductStatus = 'not_started' | 'running' | 'paused' | 'finished'
 export interface ProductAssociation { id: string; name: string; status?: string; inUse?: boolean }
 export interface Product {
+  preAnnotationEnabled?: boolean
+  modelDescriptionEnabled?: boolean
+  preAnnotationUrgentAt?: string | null
+  modelDescriptionUrgentAt?: string | null
   id: string
   name: string
   description: string
@@ -274,6 +280,8 @@ export interface Product {
   createdAt: string
 }
 export interface ProductPayload {
+  preAnnotationEnabled?: boolean
+  modelDescriptionEnabled?: boolean
   name: string
   description: string
   deliveryAt: string
@@ -285,6 +293,10 @@ export interface ProductPayload {
 export interface ProductQuery { page: number; pageSize: number; name?: string; status?: ProductStatus; teamId?: string; ownerId?: string }
 
 export interface ManagedProject {
+  preAnnotationEnabled?: boolean
+  modelDescriptionEnabled?: boolean
+  preAnnotationUrgentAt?: string | null
+  modelDescriptionUrgentAt?: string | null
   id: string
   productId?: string
   productName?: string
@@ -336,6 +348,8 @@ export interface MediaUploadResult {
 }
 
 export interface ProjectPayload {
+  preAnnotationEnabled?: boolean
+  modelDescriptionEnabled?: boolean
   projectId?: string
   productId?: string
   supplierId?: string | null

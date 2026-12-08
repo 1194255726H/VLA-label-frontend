@@ -5,7 +5,7 @@ import type { VideoListItem } from '../types/api'
 import { Modal } from './Modal'
 import { SearchableSelect } from './SearchableSelect'
 
-export function VideoAssignModal({ projectId, video, onClose, onAssigned }: { projectId: string; video: VideoListItem; onClose: () => void; onAssigned: () => void }) {
+export function VideoAssignModal({ projectId, video, onClose, onAssigned, onStale }: { projectId: string; video: VideoListItem; onClose: () => void; onAssigned: () => void; onStale: (message: string) => void }) {
   const [users, setUsers] = useState<NodeAssignableUser[]>([])
   const [assigneeId, setAssigneeId] = useState('')
   const [loading, setLoading] = useState(true)
@@ -31,11 +31,11 @@ export function VideoAssignModal({ projectId, video, onClose, onAssigned }: { pr
   async function submit() {
     if (busyRef.current || loading || loadError || !valid) return
     busyRef.current = true; setBusy(true); setError('')
-    try { await annotationDataApi.assignVideo(datasetId, video.id, assigneeId); onAssigned() }
-    catch (failure) { setError(failure instanceof Error ? failure.message : '分配失败') }
+    try { await annotationDataApi.assignVideo(datasetId, video.id, assigneeId, node); onAssigned() }
+    catch (failure) { setError(failure instanceof Error ? failure.message : '分配失败'); if ((failure as { code?: string }).code === 'video_node_mismatch') onStale(failure instanceof Error ? failure.message : '节点已变更，请按刷新后的节点重新分配') }
     finally { busyRef.current = false; setBusy(false) }
   }
-  return <Modal title="指定处理人" onClose={() => { if (!busyRef.current) onClose() }} footer={<><button className="secondary-button" type="button" disabled={busy} onClick={onClose}>取消</button><button className="primary-button" type="button" disabled={loading || busy || Boolean(loadError) || !valid} onClick={() => void submit()}>{busy ? '分配中…' : '确认分配'}</button></>}>
+  return <Modal title="指定处理人" onClose={() => { if (!busyRef.current) onClose() }} footer={<><button className="secondary-button" type="button" disabled={busy} onClick={onClose}>取消</button><button className="primary-button" type="button" disabled={loading || busy || Boolean(loadError) || !valid} onClick={() => void submit()}>{busy ? '分配中…' : '分配'}</button></>}>
     <div className="video-assign-form"><p>数据：{video.filename}</p><p>当前节点：{nodeLabels[node] || '-'}</p><label><span>处理人 <b>*</b></span><SearchableSelect label="处理人" required loading={loading} disabled={busy || Boolean(loadError)} value={assigneeId} placeholder="请选择处理人" emptyText="当前节点暂无可分配人员" options={users.map((user) => ({ id: user.id, name: `${user.name}${user.username && user.username !== user.name ? `（${user.username}）` : ''}${user.teamName ? ` · ${user.teamName}` : ''}` }))} onChange={(id) => { setAssigneeId(id); setError('') }} /></label>
     {loadError && <p className="inline-error" role="alert">{loadError} <button type="button" onClick={() => { setLoading(true); setLoadError(''); setUsers([]); setAssigneeId(''); setReload((value) => value + 1) }}>重试</button></p>}
     {!loading && !loadError && !users.length && <p className="video-assign-empty">当前节点暂无可分配人员</p>}

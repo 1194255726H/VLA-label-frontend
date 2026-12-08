@@ -1,3 +1,8 @@
+import { AiFeatureFields } from '../components/AiFeatureFields'
+import { AiCloseConfirm } from '../components/AiCloseConfirm'
+import { AiScopeUrgentModal } from '../components/AiScopeUrgentModal'
+import { RowActionMenu } from '../components/RowActionMenu'
+import { aiManagementApi } from '../services/aiManagementApi'
 import { CircleAlert, Edit3, Eye, Plus, Search, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -11,7 +16,7 @@ import { productApi, productStatusLabels, productTransitions } from '../services
 import type { Product, ProductAssociation, ProductPayload, ProductQuery, ProductStatus, SessionResponse } from '../types/api'
 import { canManageInvalidSamples } from '../utils/permissions'
 
-const emptyForm: ProductPayload = { name: '', description: '', deliveryAt: '', ownerId: '', teamIds: [], labelLibraryIds: [], operationLibraryIds: [] }
+const emptyForm: ProductPayload = { preAnnotationEnabled: true, modelDescriptionEnabled: true, name: '', description: '', deliveryAt: '', ownerId: '', teamIds: [], labelLibraryIds: [], operationLibraryIds: [] }
 const productColumns = ['生产项目名称', '项目描述', '项目负责人', '状态', '团队', '标注人数', '数据集数', '数据量', '待标注量', '视频时长', '有效时长', '无效时长', '未处理时长', '单次任务数', '小目标数', '处理进度', '交付时间', '操作']
 function duration(seconds: number) { const total = Math.max(0, Math.round(seconds)); return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60].map((part) => String(part).padStart(2, '0')).join(':') }
 function mergeOptions(options: ProductAssociation[], selected: ProductAssociation[] = []) { return [...options, ...selected.filter((item) => !options.some((option) => option.id === item.id))] }
@@ -19,6 +24,8 @@ function mergeOptions(options: ProductAssociation[], selected: ProductAssociatio
 export function ProductManagementPage({ session }: { session: SessionResponse }) {
   const navigate = useNavigate()
   const canManage = canManageInvalidSamples(session.account)
+  const [confirmAiClose, setConfirmAiClose] = useState(false)
+  const [urgentProduct, setUrgentProduct] = useState<Product>()
   const [query, setQuery] = useState<ProductQuery>({ page: 1, pageSize: 10 })
   const [filters, setFilters] = useState({ name: '', teamId: '', ownerId: '' })
   const [items, setItems] = useState<Product[]>([])
@@ -67,10 +74,12 @@ export function ProductManagementPage({ session }: { session: SessionResponse })
     setBusy(true); setFormError('')
     try {
       const detail = item ? await productApi.detail(item.id) : undefined
-      setEditing(detail)
+      const switches = detail && canManage ? await aiManagementApi.switches({ kind: 'products', id: detail.id }) : undefined
+      setEditing(detail ? { ...detail, preAnnotationEnabled: switches?.pre_annotation_enabled ?? detail.preAnnotationEnabled, modelDescriptionEnabled: switches?.model_description_enabled ?? detail.modelDescriptionEnabled } : undefined)
+      setConfirmAiClose(false)
       setDeliverySelected(Boolean(detail))
       setAssociationSearch({ teamIds: '', labelLibraryIds: '', operationLibraryIds: '' })
-      setForm(detail ? { name: detail.name, description: detail.description, deliveryAt: detail.deliveryAt, ownerId: detail.ownerId, teamIds: detail.teams.map((team) => team.id), labelLibraryIds: detail.labelLibraries.map((library) => library.id), operationLibraryIds: detail.operationLibraries.map((library) => library.id) } : { ...emptyForm })
+      setForm(detail ? { preAnnotationEnabled: switches?.pre_annotation_enabled ?? detail.preAnnotationEnabled ?? true, modelDescriptionEnabled: switches?.model_description_enabled ?? detail.modelDescriptionEnabled ?? true, name: detail.name, description: detail.description, deliveryAt: detail.deliveryAt, ownerId: detail.ownerId, teamIds: detail.teams.map((team) => team.id), labelLibraryIds: detail.labelLibraries.map((library) => library.id), operationLibraryIds: detail.operationLibraries.map((library) => library.id) } : { ...emptyForm })
       setModalOpen(true)
     } catch (reason) { setToast(reason instanceof Error ? reason.message : '详情加载失败') }
     finally { setBusy(false) }
@@ -85,12 +94,13 @@ export function ProductManagementPage({ session }: { session: SessionResponse })
       <div>{filtered.map((item) => { const inUse = original.some((entry) => entry.id === item.id && entry.inUse); return <label key={item.id} title={inUse ? '已被子数据集使用，不可移除' : undefined}><input type="checkbox" checked={form[key].includes(item.id)} disabled={readOnly || busy || inUse} onChange={() => toggle(key, item.id)} />{item.name}</label> })}{!filtered.length && <span>{keyword ? '未找到匹配项' : '暂无可选项'}</span>}</div>
     </fieldset>
   }
-  async function save(event: FormEvent) {
+  async function save(event: FormEvent, confirmed = false) {
     event.preventDefault()
     if (!canManage || busy || readOnly || optionsLoading || optionsError) return
     if (!deliverySelected) { setFormError('请选择交付时间或无固定日期'); return }
+    if (!confirmed && editing && ((editing.preAnnotationEnabled !== false && form.preAnnotationEnabled === false) || (editing.modelDescriptionEnabled !== false && form.modelDescriptionEnabled === false))) { setConfirmAiClose(true); return }
     setBusy(true); setFormError('')
-    try { await productApi.save(form, editing?.id); setModalOpen(false); setToast(editing ? '生产项目已更新' : '生产项目创建成功'); setRefresh((value) => value + 1) }
+    try { await productApi.save(form, editing?.id); setModalOpen(false); setConfirmAiClose(false); setToast(editing ? '生产项目已更新' : '生产项目创建成功'); setRefresh((value) => value + 1) }
     catch (reason) { setFormError(reason instanceof Error ? reason.message : '保存失败') }
     finally { setBusy(false) }
   }
@@ -123,7 +133,7 @@ export function ProductManagementPage({ session }: { session: SessionResponse })
       {loading ? <tr><td colSpan={productColumns.length}><div className="management-empty">正在加载生产项目...</div></td></tr> : items.map((item) => <tr key={item.id}>
         <td><div className="entity-name"><strong>{item.name}</strong><small>ID: {item.id}</small></div></td><td className="product-description-column" title={item.description || undefined}>{item.description || '-'}</td><td>{item.ownerName || '-'}</td><td><span className={`project-status ${item.status.replace('_', '-')}`}>{productStatusLabels[item.status]}</span></td><td>{item.teams.map((team) => team.name).join('、') || '-'}</td>
         <td>{item.annotatorCount}</td><td>{item.datasetCount}</td><td>{item.videoCount}</td><td>{item.pendingAnnotationCount}</td><td>{duration(item.duration)}</td><td>{duration(item.effectiveDurationMs / 1000)}</td><td>{duration(item.invalidDurationMs / 1000)}</td><td>{duration(item.unprocessedDurationMs / 1000)}</td><td>{item.atomicTaskCount}</td><td>{item.atomicActionCount}</td><td>{item.progressPercent.toFixed(2)}%</td><td>{item.deliveryAt || '-'}</td>
-        <td><div className="row-actions"><button type="button" onClick={() => navigate(`/products/${encodeURIComponent(item.id)}/datasets`)}><Eye size={15} />数据集</button><button type="button" disabled={busy} onClick={() => void openForm(item)}><Edit3 size={15} />{!canManage || item.status === 'finished' ? '详情' : '编辑'}</button>{canManage && <>{productTransitions[item.status].map((next) => <button type="button" key={next} disabled={busy} onClick={() => void changeStatus(item, next)}>{next === 'running' ? item.status === 'paused' ? '恢复' : '启动' : next === 'paused' ? '暂停' : '结束'}</button>)}<button type="button" className="danger-action" disabled={busy} onClick={() => void remove(item)}><Trash2 size={15} />删除</button></>}</div></td>
+        <td><div className="row-actions"><button type="button" onClick={() => navigate(`/products/${encodeURIComponent(item.id)}/datasets`)}><Eye size={15} />数据集</button><button type="button" disabled={busy} onClick={() => void openForm(item)}><Edit3 size={15} />{!canManage || item.status === 'finished' ? '详情' : '编辑'}</button>{canManage && <>{productTransitions[item.status].map((next) => <button type="button" key={next} disabled={busy} onClick={() => void changeStatus(item, next)}>{next === 'running' ? item.status === 'paused' ? '恢复' : '启动' : next === 'paused' ? '暂停' : '结束'}</button>)}<button type="button" className="danger-action" disabled={busy} onClick={() => void remove(item)}><Trash2 size={15} />删除</button><RowActionMenu disabled={busy}><button type="button" onClick={() => setUrgentProduct(item)}>加急</button></RowActionMenu></>}</div></td>
       </tr>)}{!loading && !items.length && <tr><td colSpan={productColumns.length}><div className="management-empty">暂无生产项目</div></td></tr>}
     </tbody></table></div>
     <footer className="management-footer"><span>共 {total} 条</span><PaginationJump page={query.page} pages={pages} disabled={loading} onChange={(page) => setQuery({ ...query, page })} pageSize={query.pageSize} onPageSizeChange={(pageSize) => setQuery({ ...query, pageSize, page: 1 })} /></footer>
@@ -137,11 +147,12 @@ export function ProductManagementPage({ session }: { session: SessionResponse })
           <div className="project-field"><span>交付时间 <i className="required-mark">*</i></span><DeliveryDatePicker value={form.deliveryAt} noFixedDate={deliverySelected && !form.deliveryAt} disabled={busy || optionsLoading || Boolean(readOnly) || !canManage} onChange={(deliveryAt, noFixedDate) => { setForm((current) => ({ ...current, deliveryAt })); setDeliverySelected(Boolean(deliveryAt) || noFixedDate) }} /></div>
           <div className="project-field"><span>项目负责人 <i className="required-mark">*</i></span><ProductOwnerSelect value={form.ownerId} options={mergeOptions(options.owners, editing?.ownerId ? [{ id: editing.ownerId, name: editing.ownerName }] : [])} disabled={busy || Boolean(readOnly) || !canManage} loading={optionsLoading} onChange={(ownerId) => setForm((current) => ({ ...current, ownerId }))} /></div>
           <label className="wide"><span>描述</span><textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+          <AiFeatureFields preAnnotation={form.preAnnotationEnabled} modelDescription={form.modelDescriptionEnabled} onChange={(preAnnotationEnabled, modelDescriptionEnabled) => setForm((old) => ({ ...old, preAnnotationEnabled, modelDescriptionEnabled }))} />
           {choices('团队', 'teamIds', options.teams, editing?.teams, true)}
           {choices('标签库', 'labelLibraryIds', options.labels, editing?.labelLibraries)}
           {choices('操作对象库', 'operationLibraryIds', options.operations, editing?.operationLibraries, true)}
         </div></fieldset>{formError && <p className="inline-error">{formError}</p>}
       </form>
-    </Modal>}{toast && <div className="toast">{toast}</div>}
+    </Modal>}{confirmAiClose && <AiCloseConfirm scope="项目" error={formError} busy={busy} onClose={() => setConfirmAiClose(false)} onConfirm={() => void save({ preventDefault() {} } as FormEvent, true)} />}{urgentProduct && <AiScopeUrgentModal key={urgentProduct.id} name={urgentProduct.name} scope={{ kind: 'products', id: urgentProduct.id }} onSaved={(message) => { setUrgentProduct(undefined); setToast(message); setRefresh((value) => value + 1) }} onClose={() => setUrgentProduct(undefined)} />}{toast && <div className="toast">{toast}</div>}
   </AppShell>
 }

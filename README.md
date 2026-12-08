@@ -63,4 +63,17 @@ npm run build:real
 
 三个机器环节最近一轮状态分别读取并查询 `pre_annotation_status`、`model_description_status`、`cutting_status`；各机器阶段页签提供对应的执行状态筛选。全部页签不展示三个机器执行状态、无效原因和样例状态筛选。异常页签仅新增处理阶段筛选，组合 `stage_status=failed` 与可选 `stage`，不展示执行状态、无效原因和样例状态筛选；视频切分页签不展示无效原因和样例状态筛选；已完成页签不展示三个机器执行状态筛选。空值显示 `-`，仅旧响应未提供新字段时回退到当前阶段的 `stage_status`。列表未返回 `atomic_task_count` / `atomic_action_count` 时对应统计显示 `-`，不假设为零。后端 `work_type` 是当前返修口径，不是历史发生过退回；页面沿用接口口径。
 
-已有查看、人工处理、完成后无效区间修订、复制、AI 预处理重试、作废及释放接口已接入。释放使用 `POST /api/projects/{project_id}/videos/{video_id}/release`，在人工作业的已分配数据“更多操作”中提供，二次确认后执行并刷新列表。删除使用 `DELETE /api/projects/{project_id}/videos/{video_id}`，各页签每条数据均在“更多操作”中提供删除入口，前端不按角色隐藏删除，不按阶段或执行状态在前端限制，由后端判断是否可删除，失败时展示接口错误，确认成功后移除勾选并刷新列表。AI 预处理失败数据在全部、AI 预处理、异常页签提供“重试 AI 预处理”，使用 `pre_annotation_job_id` 调用 `POST /api/pre-annotation-jobs/{job_id}/retry`。视频切分失败数据在全部、异常页签提供“重新切割”，使用视频记录 `id` 调用 `POST /api/cutting/videos/{video_id}/force-recut`，成功后提示已提交并刷新列表，失败展示接口错误；执行期间禁止重复提交。人工作业未分配数据支持“分配”，弹窗通过 `GET /api/projects/{project_id}/node-members` 加载当前节点人员并按 ID 去重；选定处理人后调用 `POST /api/projects/{project_id}/videos/{video_id}/assign`，请求体为 `{"assignee_id": 27}`。重新生成及机器阶段人工修改缺少本次交接协议，相应条件下显示禁用入口并说明原因，未发送推测的写接口。
+已有查看、人工处理、完成后无效区间修订、复制、AI 预处理重试、作废及释放接口已接入。释放使用 `POST /api/projects/{project_id}/videos/{video_id}/release`，在人工作业已分配且未开始的数据操作列提供，二次确认后执行并刷新列表。删除使用 `DELETE /api/projects/{project_id}/videos/{video_id}`，各页签每条数据均在“更多操作”中提供删除入口，前端不按角色隐藏删除，不按阶段或执行状态在前端限制，由后端判断是否可删除，失败时展示接口错误，确认成功后移除勾选并刷新列表。AI 预处理失败数据在全部、AI 预处理、异常页签提供“重试 AI 预处理”，使用 `pre_annotation_job_id` 调用 `POST /api/pre-annotation-jobs/{job_id}/retry`。视频切分失败数据在全部、异常页签提供“重新切割”，使用视频记录 `id` 调用 `POST /api/cutting/videos/{video_id}/force-recut`，成功后提示已提交并刷新列表，失败展示接口错误；执行期间禁止重复提交。人工作业未分配数据支持“分配”，弹窗通过 `GET /api/projects/{project_id}/node-members` 加载当前节点人员并按 ID 去重；选定处理人后调用 `POST /api/projects/{project_id}/videos/{video_id}/assign`，请求体为 `{"assignee_id": 27}`。重新生成及机器阶段人工修改缺少本次交接协议，相应条件下显示禁用入口并说明原因，未发送推测的写接口。
+
+### 管理端分配、AI 开关及队列操作
+
+- 单条分配按视频当前节点提交 `node` 声明；节点已变更时提示后端错误并刷新列表。是否已分配以 `current_assignee_id` 为准；分配后仍为 `pending`，打开作业页后才为 `in_progress`。
+- 勾选数据后显示批量操作栏，支持跨页选择。批量分配、释放先加载所选数据的最新状态，显示不符合条件的跳过数量。分配按节点选择对应的可分配人员；提交自动拆成不超过 200 条的批次，逐条统计成功、失败，不把 HTTP 200 当成全量成功。单条释放使用单条接口，支持处理人本人、管理员、项目经理或数据集负责人；只有尚未开始作业的已分配人工任务可以释放。
+- 项目、数据集创建时默认开启 AI 预处理和 AI 描述。编辑时用 AI 开关 GET 接口回填自身开关，通用保存接口传 `pre_annotation_enabled` / `model_description_enabled`；关闭描述时描述节点置灰。关闭时先确认，取消保留编辑表单。由于文档未提供范围加急数量查询，当前对所有“开启→关闭”操作确认，不猜测是否存在加急任务。
+- 三层开关以接口文档为准：全局 AND 生产项目 AND 数据集；关闭生产项目不会重写子数据集自身设置。加急资格使用 `effective_*_enabled`，不使用数据集自身开关代替生效状态。
+- 视频单条、批量加急使用 `/videos/ai-urgent` 及 `/videos/ai-urgent/cancel`；新增加急只接受当前环节排队中、等待重试的数据，已有加急在 AI 关闭时仍可取消。批量默认不选环节，切换加急/取消页签清空勾选，没有有效修改时禁止提交；每环节分别汇总计数。视频名称旁根据 `pre_annotation_urgent_at` / `model_description_urgent_at` 展示加急及环节提示。已完成页签不提供批量加急。
+- 网络或整批错误时停止后续批次，刷新已提交数据并展示结果，避免盲目重试。批量返回的节点不一致等逐条错误保留明细。
+- 项目、数据集“更多操作 → 加急”按当前队列范围操作，提供“加急 / 取消加急”页签，默认不选环节；切换页签清空勾选，AI 功能关闭时仍可取消加急。提交仅包含明确选择的 `features`，不传 `video_ids`；按接口返回的各阶段计数提示结果。这是一次性队列操作，不将未提供的“已保存默认设置”伪装成回显，也不承诺后续新任务继承。
+- AI 预处理跳过已接入最新协议：单条 `POST /api/projects/{pid}/videos/{vid}/pre-annotation/skip`，批量 `POST /api/projects/{pid}/pre-annotation/skip`。运行中也可跳过，提示会尝试取消外部任务，不生成 AI 草稿，随后进入人工标注。可填写最多 500 字原因，批量按不超过 200 条拆分，按 `items[].ok` 逐条统计。
+- 失败 / 已取消的预标注走 `POST /api/projects/{pid}/videos/{vid}/pre-annotation/advance`，单条入口为“失败放行”，保留失败记录。混合批量跳过时，排队 / 执行 / 等待重试走批量 skip，失败 / 已取消逐条 advance（没有批量 advance 接口）；不符合条件及 AI 描述数据均排除，显示数量和原因。
+- **仍缺少协议**：AI 描述明确没有单条 / 批量跳过接口，行内入口保持禁用；项目、数据集的持久加急默认设置与暂停加急状态也没有回显字段。现有范围加急以明确的当次操作提供，不能据此展示范围级持久“加急”标记。
