@@ -57,11 +57,11 @@ npm run build:real
 
 ### 数据列表页签与筛选
 
-视频列表按全部、AI 预处理、人工作业、AI 描述、视频切分、已完成、已作废、异常排列，列及筛选由 `src/utils/projectVideoList.ts` 定义。异常查询使用 `stage_status=failed`，再限制为三个机器阶段，不再强制 `stage=pre_annotation`。作业节点、作业状态仅在人工作业阶段显示；流转类型采用列表返回的 `work_type`，预作废徽标独立展示。
+视频列表按全部、AI 预处理、人工作业、AI 描述、视频切分、已完成、已作废、异常排列，列及筛选由 `src/utils/projectVideoList.ts` 定义。异常查询使用 `stage_status=failed`，再限制为三个机器阶段，不再强制 `stage=pre_annotation`。作业节点、分配状态、作业状态和流转类型筛选仅在人工作业阶段显示；预作废徽标独立展示。
 
 列表接口支持的条件直接服务端分页；ID 模糊查询、作业节点、更新时间（北京时间自然日）、多选 OR 条件以及严格的“未设样例”（存在无效区间且无样例）会先按服务端可用条件缩小范围，再分页读取全部候选记录统一过滤和分页。读取中显示进度，切换查询会停止后续读取；结果快照缓存到本页实例，刷新或操作后失效。未实现只筛当前页，也不发送后端会忽略的猜测参数；大量数据场景建议后端补充对应筛选及人员候选接口。
 
-三个机器环节最近一轮状态分别读取并查询 `pre_annotation_status`、`model_description_status`、`cutting_status`；各机器阶段页签提供对应的执行状态筛选。全部页签不展示三个机器执行状态、无效原因和样例状态筛选。异常页签仅新增处理阶段筛选，组合 `stage_status=failed` 与可选 `stage`，不展示执行状态、无效原因和样例状态筛选；视频切分页签不展示无效原因和样例状态筛选；已完成页签不展示三个机器执行状态筛选。空值显示 `-`，仅旧响应未提供新字段时回退到当前阶段的 `stage_status`。列表未返回 `atomic_task_count` / `atomic_action_count` 时对应统计显示 `-`，不假设为零。后端 `work_type` 是当前返修口径，不是历史发生过退回；页面沿用接口口径。
+三个机器环节最近一轮状态分别读取并查询 `pre_annotation_status`、`model_description_status`、`cutting_status`；各机器阶段页签提供对应的执行状态筛选。全部页签不展示作业节点、分配状态、流转类型、三个机器执行状态、无效原因和样例状态筛选。异常页签组合 `stage_status=failed` 与三个机器阶段查询，不展示执行状态、无效原因和样例状态筛选；视频切分页签不展示无效原因和样例状态筛选；已完成页签不展示三个机器执行状态筛选。空值显示 `-`，仅旧响应未提供新字段时回退到当前阶段的 `stage_status`。列表未返回 `atomic_task_count` / `atomic_action_count` 时对应统计显示 `-`，不假设为零。后端 `work_type` 是当前返修口径，不是历史发生过退回；页面沿用接口口径。
 
 已有查看、人工处理、完成后无效区间修订、复制、AI 预处理重试、作废及释放接口已接入。释放使用 `POST /api/projects/{project_id}/videos/{video_id}/release`，在人工作业已分配且未开始的数据操作列提供，二次确认后执行并刷新列表。删除使用 `DELETE /api/projects/{project_id}/videos/{video_id}`，各页签每条数据均在“更多操作”中提供删除入口，前端不按角色隐藏删除，不按阶段或执行状态在前端限制，由后端判断是否可删除，失败时展示接口错误，确认成功后移除勾选并刷新列表。AI 预处理失败数据在全部、AI 预处理、异常页签提供“重试 AI 预处理”，使用 `pre_annotation_job_id` 调用 `POST /api/pre-annotation-jobs/{job_id}/retry`。视频切分失败数据在全部、异常页签提供“重新切割”，使用视频记录 `id` 调用 `POST /api/cutting/videos/{video_id}/force-recut`，成功后提示已提交并刷新列表，失败展示接口错误；执行期间禁止重复提交。人工作业未分配数据支持“分配”，弹窗通过 `GET /api/projects/{project_id}/node-members` 加载当前节点人员并按 ID 去重；选定处理人后调用 `POST /api/projects/{project_id}/videos/{video_id}/assign`，请求体为 `{"assignee_id": 27}`。重新生成及机器阶段人工修改缺少本次交接协议，相应条件下显示禁用入口并说明原因，未发送推测的写接口。
 

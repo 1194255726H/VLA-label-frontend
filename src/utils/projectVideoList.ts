@@ -30,7 +30,7 @@ export function emptyVideoFilters(): VideoListFilters {
   return { failureStage: '', name: '', collectors: [], assignees: [], scene1: '', scene2: '', node: '', assigned: '', status: '', workType: '', reasons: [], sample: '', executions: { pre_annotation: '', model_description: '', cutting: '' }, updatedStart: '', updatedEnd: '' }
 }
 export function filterVisibility(tab: VideoTab) {
-  return { human: tab === '' || tab === 'human_processing', reasons: ['human_processing', 'model_description', 'completed'].includes(tab), assignee: tab !== 'pre_annotation' && tab !== 'model_description', machine: machineStages.includes(tab as MachineStage) }
+  return { human: tab === 'human_processing', reasons: ['human_processing', 'model_description', 'completed'].includes(tab), assignee: tab !== 'pre_annotation' && tab !== 'model_description', machine: machineStages.includes(tab as MachineStage) }
 }
 export function executionFilterStages(tab: VideoTab): MachineStage[] {
   return machineStages.includes(tab as MachineStage) ? [tab as MachineStage] : []
