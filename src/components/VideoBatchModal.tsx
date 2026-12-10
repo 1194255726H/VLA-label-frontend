@@ -36,9 +36,14 @@ export function VideoBatchModal({ projectId, ids, action, single = false, onClos
   const advancing = eligible.filter((video) => preAnnotationAction(video) === 'advance')
   const singleAdvance = action === 'skip' && single && advancing.length === 1
   const groups = (Object.keys(nodeLabels) as TaskNode[]).map((node) => ({ node, videos: eligible.filter((video) => video.currentNode === node) })).filter((group) => group.videos.length)
+  const assignments = action === 'assign' ? groups.flatMap(({ node, videos }) => {
+    const assignee = data?.members[node]?.find((user) => user.id === assignees[node])
+    if (!assignee) return []
+    return videos.map((video) => ({ videoId: video.id, node, assigneeId: assignee.id }))
+  }) : []
   function urgencyCandidates(feature: AiFeature, cancel: boolean) { return data?.videos.filter((video) => cancel ? Boolean(urgentAt(video, feature)) : Boolean(data.switches && aiEnabled(data.switches, feature)) && queued(video, feature) && !urgentAt(video, feature)) || [] }
   const urgencyChanges = single ? aiFeatures.filter((feature) => features.includes(feature) !== initialFeatures.includes(feature)) : features
-  const ready = Boolean(data && !busy && !result.length && (action === 'assign' ? groups.length && groups.every((group) => data.members[group.node]?.some((user) => user.id === assignees[group.node])) : action === 'release' ? eligible.length : action === 'urgent' ? urgencyChanges.some((feature) => urgencyCandidates(feature, single ? !features.includes(feature) : cancelUrgent).length) : action === 'skip' ? eligible.length && reason.length <= 500 : false))
+  const ready = Boolean(data && !busy && !result.length && (action === 'assign' ? assignments.length : action === 'release' ? eligible.length : action === 'urgent' ? urgencyChanges.some((feature) => urgencyCandidates(feature, single ? !features.includes(feature) : cancelUrgent).length) : action === 'skip' ? eligible.length && reason.length <= 500 : false))
   async function submit() {
     if (!ready || busyRef.current || !data) return
     busyRef.current = true; setBusy(true); setError(''); setResult([])
@@ -47,15 +52,21 @@ export function VideoBatchModal({ projectId, ids, action, single = false, onClos
       if (action === 'release' && single) {
         await annotationDataApi.releaseVideo(projectId, eligible[0].id); succeeded.add(eligible[0].id); lines.push('释放成功')
       } else if (action === 'assign' || action === 'release') {
-        let success = 0, skippedCount = skipped
-        for (const chunk of batchChunks(eligible)) {
-          const response = action === 'assign' ? await aiManagementApi.assign(projectId, chunk.map((video) => ({ videoId: video.id, node: video.currentNode, assigneeId: assignees[video.currentNode]! }))) : await aiManagementApi.release(projectId, chunk.map((video) => video.id))
+        let success = 0
+        let skippedCount = ids.length - (action === 'assign' ? assignments.length : eligible.length)
+        const batches = action === 'assign'
+          ? batchChunks(assignments).map((items) => ({ action: 'assign' as const, items }))
+          : batchChunks(eligible.map((video) => video.id)).map((items) => ({ action: 'release' as const, items }))
+        for (const batch of batches) {
+          const response = batch.action === 'assign'
+            ? await aiManagementApi.assign(projectId, batch.items)
+            : await aiManagementApi.release(projectId, batch.items)
           // A 200 response may include per-item failures. Never report whole-batch success.
           for (const item of response.items) {
-            if (action === 'assign' ? item.success : item.released) { success++; succeeded.add(String(item.video_id)) }
+            if (batch.action === 'assign' ? item.success : item.released) { success++; succeeded.add(String(item.video_id)) }
             else { skippedCount++; if (item.message) lines.push(`数据 #${item.video_id}：${item.message}`) }
           }
-          setProgress((value) => value + chunk.length)
+          setProgress((value) => value + batch.items.length)
         }
         lines.unshift(`已${action === 'assign' ? '分配' : '释放'} ${success} 条，跳过 ${skippedCount} 条`)
       } else if (action === 'skip') {
@@ -116,7 +127,24 @@ export function VideoBatchModal({ projectId, ids, action, single = false, onClos
   return <Modal title={title} onClose={() => { if (!busyRef.current) onClose() }} footer={<><button className="secondary-button" type="button" disabled={busy} onClick={onClose}>{result.length ? '关闭' : '取消'}</button>{!result.length && <button className="primary-button" type="button" disabled={!ready} onClick={() => void submit()}>{busy ? '提交中…' : action === 'assign' ? '分配' : action === 'release' ? '释放' : action === 'skip' ? singleAdvance ? '确认放行' : '确认跳过' : '保存'}</button>}</>}>
     <div className="video-batch-form"><p>已选择 {ids.length} 条数据</p>{!data && !error && <p>正在加载所选数据…</p>}
     {error && <p className="inline-error" role="alert">{error}{!data && <button type="button" onClick={() => { setError(''); setReload((value) => value + 1) }}>重新加载</button>}</p>}
-    {data && (action === 'assign' || action === 'release') && <>{skipped > 0 && <p>已跳过 {skipped} 条不符合{action === 'assign' ? '分配' : '释放'}条件的数据。</p>}{!eligible.length && <p>没有符合条件的数据。</p>}{action === 'release' && <p>{single ? `确认释放“${eligible[0]?.filename || data.videos[0]?.filename || ''}”？` : `确认释放 ${eligible.length} 条数据？`}释放后返回当前节点的待分配池。</p>}{action === 'assign' && groups.map(({ node, videos }) => <label key={node}><span>{nodeLabels[node]} · 待分配 {videos.length} 条</span><SearchableSelect label={`${nodeLabels[node]}处理人`} required disabled={busy || Boolean(result.length)} value={assignees[node] || ''} placeholder="请选择处理人" emptyText="当前节点暂无可分配人员" options={(data.members[node] || []).map((user) => ({ id: user.id, name: `${user.name}${user.teamName ? ` · ${user.teamName}` : ''}` }))} onChange={(id) => setAssignees((old) => ({ ...old, [node]: id }))} /></label>)}</>}
+    {data && (action === 'assign' || action === 'release') && <>{skipped > 0 && <p>已跳过 {skipped} 条不符合{action === 'assign' ? '分配' : '释放'}条件的数据。</p>}{!eligible.length && <p>没有符合条件的数据。</p>}{action === 'release' && <p>{single ? `确认释放“${eligible[0]?.filename || data.videos[0]?.filename || ''}”？` : `确认释放 ${eligible.length} 条数据？`}释放后返回当前节点的待分配池。</p>}</>}
+    {data && action === 'assign' && groups.map(({ node, videos }) => {
+      const assigneeId = assignees[node] || ''
+      const options = (data.members[node] || []).map((user) => ({ id: user.id, name: `${user.name}${user.teamName ? ` · ${user.teamName}` : ''}` }))
+      if (assigneeId) options.unshift({ id: '', name: '清除选择' })
+      return <label key={node}>
+        <span>{nodeLabels[node]} · 待分配 {videos.length} 条</span>
+        <SearchableSelect
+          label={`${nodeLabels[node]}处理人`}
+          disabled={busy || Boolean(result.length)}
+          value={assigneeId}
+          placeholder="请选择处理人"
+          emptyText="当前节点暂无可分配人员"
+          options={options}
+          onChange={(id) => setAssignees((old) => ({ ...old, [node]: id }))}
+        />
+      </label>
+    })}
     {data && action === 'urgent' && <>{!single && <div className="status-segments"><button type="button" disabled={busy || Boolean(result.length)} className={!cancelUrgent ? 'active' : ''} onClick={() => { setCancelUrgent(false); setFeatures([]) }}>加急</button><button type="button" disabled={busy || Boolean(result.length)} className={cancelUrgent ? 'active' : ''} onClick={() => { setCancelUrgent(true); setFeatures([]) }}>取消加急</button></div>}<div className="ai-feature-fields">{aiFeatures.map((feature) => {
       const checked = features.includes(feature), cancel = single ? initialFeatures.includes(feature) : cancelUrgent, count = urgencyCandidates(feature, cancel).length
       return <label key={feature} title={!cancel && data.switches && !aiEnabled(data.switches, feature) ? aiBlockedReason(data.switches, feature) : undefined}><input type="checkbox" checked={checked} disabled={busy || Boolean(result.length) || (!checked && !count)} onChange={(event) => setFeatures((old) => event.target.checked ? [...old, feature] : old.filter((item) => item !== feature))} />{aiLabels[feature]}{single ? '加急' : ''}{(single || checked) && <small> · 可{cancel ? '取消' : '加急'} {count} 条</small>}</label>

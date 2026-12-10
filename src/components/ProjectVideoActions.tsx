@@ -67,7 +67,7 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
     {canManage && video.stage === 'completed' && <button type="button" disabled={busy} onClick={() => onNavigate(`${url}?invalid_only=1`)}>处理</button>}
     {canRelease && <button type="button" disabled={busy || !releasable(video)} title={releasable(video) ? "解除分配，返回分配池" : "任务已开始或状态不满足释放条件"} onClick={onRelease}>释放</button>}
     {canManage && assignable(video) && <button type="button" disabled={busy} onClick={onAssign}>分配</button>}
-    {canManage && preAnnotationAction(video) && <button type="button" disabled={busy} onClick={onSkip}>{preAnnotationAction(video) === 'advance' ? '失败放行' : '跳过 AI 预处理'}</button>}
+    {canManage && preAnnotationAction(video) && <button type="button" disabled={busy} onClick={onSkip}>跳过 AI 预处理</button>}
     {canManage && video.stage === 'model_description' && video.stageStatus !== 'running' && <button type="button" disabled title="AI 描述暂无单条或批量跳过接口">跳过 AI 描述</button>}
     {canRetry && <button type="button" disabled={busy || !video.preAnnotationJobId} title={!video.preAnnotationJobId ? '接口未返回预标注任务 ID' : undefined} onClick={() => void perform('retry')}>{busy ? '处理中…' : '重试 AI 预处理'}</button>}
     {canManage && video.stage === 'model_description' && failed && <><button type="button" disabled title={missing}>重新生成</button>{(tab === '' || tab === 'abnormal') && <button type="button" disabled title={missing}>人工修改</button>}</>}
