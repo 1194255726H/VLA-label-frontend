@@ -219,6 +219,9 @@
 .management-table.product-table td.product-description-column { min-width: 220px; max-width: 280px; white-space: normal; overflow-wrap: anywhere; }
 .management-table.dataset-table { min-width: 2600px; }
 .management-table.dataset-table td.dataset-description-column { min-width: 220px; max-width: 280px; white-space: normal; overflow-wrap: anywhere; }
+.entity-name-line { display: flex; min-width: 0; align-items: center; }
+.entity-name-line > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.entity-name-line > .ai-urgent-badge { flex: none; white-space: nowrap; }
 .management-filters.dataset-filters { flex-wrap: wrap; }
 .dataset-delivery-date { display: flex; align-items: center; gap: 8px; }
 .delivery-risk-tag { display: inline-flex; padding: 3px 6px; border-radius: 3px; font-size: 11px; }
@@ -271,6 +274,7 @@
 .management-table td { height: 60px; max-width: 220px; padding: 8px 13px; border-bottom: 1px solid #e8eef5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.management-table tbody tr:hover { background: #f9fbfe; }
 .project-table { min-width: 1540px; }.member-table { min-width: 1250px; }.library-table { min-width: 980px; }
 .project-table th:last-child, .project-table td:last-child { position: sticky; right: 0; min-width: 250px; background: #fff; box-shadow: -7px 0 10px rgba(49, 76, 112, .07); }
+.dataset-table th:last-child, .dataset-table td:last-child { min-width: 360px; max-width: none; }
 .project-table th:last-child { z-index: 4; background: #edf6ff; }.project-table tbody tr:hover td:last-child { background: #f9fbfe; }
 .member-table th:last-child, .member-table td:last-child { position: sticky; right: 0; min-width: 210px; background: #fff; box-shadow: -7px 0 10px rgba(49, 76, 112, .07); }
 .member-table th:last-child { z-index: 4; background: #edf6ff; }.member-table tbody tr:hover td:last-child { background: #f9fbfe; }

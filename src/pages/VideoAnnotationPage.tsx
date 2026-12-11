@@ -505,6 +505,10 @@ function GlobalTimeline({ goals, invalidRanges, draft, selectedRange, totalFrame
   </div></div>
 }
 
+function isAnnotationWork(workspace?: AnnotationWorkspace) {
+  return workspace?.node === 'annotation' && (!workspace.stage || workspace.stage === 'human_processing')
+}
+
 export function VideoAnnotationPage({ session }: { session: SessionResponse }) {
   const { projectId = '', videoId = '' } = useParams()
   const [searchParams] = useSearchParams()
@@ -585,7 +589,6 @@ export function VideoAnnotationPage({ session }: { session: SessionResponse }) {
   const hasCancelRolePermission = Boolean(session.account.isStaff || session.account.isSuperuser || cancelPermissionIdentities.some((value) => ['admin', 'projectmanager', 'systemadmin', '管理员', '项目经理', '超级管理员'].includes(value)))
   const canManageSamples = canManageInvalidSamples(session.account)
   const canEditLaterStages = canEditAfterAnnotation(session.account)
-  const canEditScenes = Boolean(!invalidOnly && workspace && searchParams.get('readonly') !== '1' && videoLockState === 'held' && (canEditLaterStages ? editModeEnabled : workspace.node === 'annotation' && (hasCancelRolePermission || workspace.currentAssigneeId === String(session.account.id))))
   const isVideoLockError = ['video_locked', 'video_heartbeat_failed'].includes(errorCode)
 
   useEffect(() => {
@@ -638,6 +641,9 @@ export function VideoAnnotationPage({ session }: { session: SessionResponse }) {
         setEditing(undefined)
         setDirty(false)
         setSubmitted(false)
+        const startEditing = !invalidOnly && !data.readonly && isAnnotationWork(data)
+        setEditModeEnabled(startEditing)
+        if (startEditing) editModeSnapshotRef.current = structuredClone(data.result)
         setWorkspace(data)
         if (invalidOnly) setInspectorTab('invalid')
         setResult(data.result)
@@ -706,14 +712,19 @@ export function VideoAnnotationPage({ session }: { session: SessionResponse }) {
 
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(''), 2400); return () => clearTimeout(timer) }, [toast])
 
+  const annotationStage = !invalidOnly && isAnnotationWork(workspace)
   const approvalStage = Boolean(workspace && workspace.node !== 'annotation')
   const nextTaskNode = resolveNextTaskNode(session.account, searchParams.get('node'), workspace?.node || 'annotation')
-  const editModeActive = canEditLaterStages && editModeEnabled
-  const editModeLocked = (approvalStage || canEditLaterStages) && !editModeActive
-  const draftsDisabled = (approvalStage || canEditLaterStages) && !editModeActive
+  const canToggleEditMode = annotationStage || canEditLaterStages
+  const editModeActive = canToggleEditMode && editModeEnabled
+  const editModeLocked = (approvalStage || canToggleEditMode) && !editModeActive
+  const draftsDisabled = editModeLocked
+  const submitInEditMode = !annotationStage && editModeActive
   const canReturn = Boolean(!invalidOnly && workspace && ['review', 'quality', 'acceptance'].includes(workspace.node))
-  const submitButtonLabel = editModeActive ? '提交修改' : workspace?.node === 'quality' ? '提交审核' : workspace?.node === 'acceptance' ? '提交验收' : '提交'
+  const submitButtonLabel = submitInEditMode ? '提交修改' : workspace?.node === 'quality' ? '提交审核' : workspace?.node === 'acceptance' ? '提交验收' : '提交'
   const hardReadonly = Boolean((workspace?.readonly && !(approvalStage && canEditLaterStages)) || searchParams.get('readonly') === '1' || submitted || videoLockState !== 'held')
+  const editSwitchDisabled = hardReadonly || saving || submitting || returning || voidingVideo || Boolean(editing || sampleUpdatingId)
+  const canEditScenes = Boolean(!invalidOnly && workspace && !hardReadonly && !editModeLocked && (canEditLaterStages || workspace.node === 'annotation' && (hasCancelRolePermission || workspace.currentAssigneeId === String(session.account.id))))
   const readonly = Boolean(hardReadonly || invalidOnly || editModeLocked || submitting || returning || voidingVideo || sampleUpdatingId)
   const invalidReadonly = Boolean(hardReadonly || editModeLocked || submitting || returning || voidingVideo || sampleUpdatingId)
   const descriptionEditable = Boolean(!invalidOnly && !readonly)
@@ -1236,10 +1247,10 @@ export function VideoAnnotationPage({ session }: { session: SessionResponse }) {
 
   async function submit(options: { ignoreActionGaps?: boolean; submitChanges?: boolean } = {}, overrideResult?: AnnotationResult) {
     const data = overrideResult || result
-    const submitChanges = options.submitChanges ?? editModeActive
+    const submitChanges = options.submitChanges ?? submitInEditMode
     if (!data || hardReadonly || saving || submitting || returning || voidingVideo || sampleUpdatingId || cancelRequestRef.current) return
     if (editing) return setToast('请先完成或取消当前拖动')
-    if (submitChanges && (!canEditLaterStages || !editModeActive)) return
+    if (submitChanges && !submitInEditMode) return
     if (invalidOnly && approvalStage && !submitChanges) return setToast('请开启编辑模式后提交已完成视频的调整')
     if (draftsDisabled && dirty && !submitChanges) return setToast('请开启编辑模式并提交修改，再执行原提交操作')
     if (!hasEffectiveGoal(data)) {
@@ -1342,7 +1353,7 @@ export function VideoAnnotationPage({ session }: { session: SessionResponse }) {
   }
 
   function toggleEditMode() {
-    if (!canEditLaterStages || hardReadonly || !result || submitting || saving || returning || editing || sampleUpdatingId) return
+    if (!canToggleEditMode || editSwitchDisabled || !result) return
     if (!editModeEnabled) {
       editModeSnapshotRef.current = structuredClone(result)
       setEditModeEnabled(true)
@@ -1664,7 +1675,7 @@ export function VideoAnnotationPage({ session }: { session: SessionResponse }) {
         {commentsAvailable &&
           <button className="comment-all-button" type="button" onClick={() => commentsOpen ? setCommentsOpen(false) : openComments()}>全部批注 <b>{videoComments.length}</b></button>
         }
-        {canEditLaterStages ? <button className={`editing-badge annotation-edit-switch${editModeEnabled ? ' enabled' : ''}`} type="button" role="switch" aria-label="编辑模式" aria-checked={editModeEnabled} disabled={hardReadonly || saving || submitting || returning || voidingVideo || Boolean(editing) || Boolean(sampleUpdatingId)} onClick={toggleEditMode}><span>编辑模式</span><i aria-hidden="true" /><span>{editModeEnabled ? '开' : '关'}</span></button> : <span className={readonly ? 'readonly-badge' : 'editing-badge'}>{readonly ? '标注内容已锁定' : '编辑模式'}</span>}
+        {canToggleEditMode ? <button className={`editing-badge annotation-edit-switch${editModeEnabled ? ' enabled' : ''}`} type="button" role="switch" aria-label="编辑模式" aria-checked={editModeEnabled} disabled={editSwitchDisabled} onClick={toggleEditMode}><span>编辑模式</span><i aria-hidden="true" /><span>{editModeEnabled ? '开' : '关'}</span></button> : <span className={readonly ? 'readonly-badge' : 'editing-badge'}>{readonly ? '标注内容已锁定' : '编辑模式'}</span>}
         <AnnotationGuidelineButton key={`${projectId}:${videoId}`} guideline={workspace.annotationGuideline} onError={setToast} />
         <button className="secondary-button annotation-shortcut-button" type="button" onClick={() => setShortcutsOpen(true)}><Keyboard size={15} />快捷键</button>
         {/* <button className="secondary-button" type="button" disabled={hardReadonly || !dirty || saving || Boolean(editing)} onClick={() => save()}><Save size={15} />保存草稿</button> */}
