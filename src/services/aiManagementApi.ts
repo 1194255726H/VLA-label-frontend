@@ -9,6 +9,7 @@ export const aiFeatures = ['pre_annotation', 'model_description'] as const
 export type AiFeature = typeof aiFeatures[number]
 export const aiLabels: Record<AiFeature, string> = { pre_annotation: 'AI 预处理', model_description: 'AI 描述' }
 export type AiScope = { kind: 'products' | 'projects'; id: string }
+export type AiUrgentSwitches = Record<`${AiFeature}_urgent_enabled`, boolean>
 export interface AiSwitches {
   pre_annotation_enabled: boolean
   model_description_enabled: boolean
@@ -16,7 +17,6 @@ export interface AiSwitches {
   effective_model_description_enabled?: boolean
   ai_switches?: Partial<Record<AiFeature, { enabled: boolean; blocked_by: string }>>
 }
-export function aiEnabled(state: AiSwitches, feature: AiFeature) { return state[`effective_${feature}_enabled`] ?? state.ai_switches?.[feature]?.enabled ?? false }
 export function aiBlockedReason(state: AiSwitches, feature: AiFeature) {
   const blocked = state.ai_switches?.[feature]?.blocked_by
   if (state[`effective_${feature}_enabled`] === undefined && !state.ai_switches?.[feature]) return '接口未返回该 AI 功能的生效状态'
@@ -27,8 +27,6 @@ export interface BatchResult { total: number; success?: number; failed?: number;
 export type UrgentResult = Partial<Record<AiFeature, { marked?: number; already_urgent?: number; skipped?: number; cleared?: number; not_urgent?: number }>>
 export function assignable(video: VideoListItem) { return video.stage === 'human_processing' && !video.currentAssigneeId && video.videoStatus === 'pending' && Boolean(nodeLabels[video.currentNode]) }
 export function releasable(video: VideoListItem) { return video.stage === 'human_processing' && Boolean(video.currentAssigneeId) && video.videoStatus === 'pending' && Boolean(nodeLabels[video.currentNode]) }
-export function queued(video: VideoListItem, feature: AiFeature) { return video.stage === feature && ['queued', 'retrying'].includes(video.stageStatus || '') }
-export function urgentAt(video: VideoListItem, feature: AiFeature) { return feature === 'pre_annotation' ? video.preAnnotationUrgentAt : video.modelDescriptionUrgentAt }
 export function preAnnotationAction(video: VideoListItem): 'skip' | 'advance' | undefined {
   if (video.stage !== 'pre_annotation') return undefined
   if (video.stageStatus === 'failed' || video.stageStatus === 'cancelled') return 'advance'
@@ -84,10 +82,27 @@ export const aiManagementApi = {
     if (runtimeConfig.apiMode === 'mock') throw new Error('批量释放请使用真实接口模式测试')
     return request(`/api/projects/${encodeURIComponent(projectId)}/videos/release`, { method: 'POST', body: JSON.stringify({ video_ids: ids.map(Number) }) })
   },
-  async urgent(scope: AiScope, features: AiFeature[], cancel: boolean, ids?: string[]): Promise<UrgentResult> {
-    if (!features.length) throw new Error('请至少选择一个 AI 环节')
-    if (ids && (!ids.length || ids.length > 200)) throw new Error('每批加急数量应为 1 到 200 条')
+  async urgentSwitches(scope: AiScope, signal: AbortSignal): Promise<AiUrgentSwitches> {
+    const options = { cache: 'no-store', signal } as const
+    const detail = scope.kind === 'products' ? await productApi.detail(scope.id, options) : await projectApi.detail(scope.id, options)
+    const { preAnnotationUrgentEnabled, modelDescriptionUrgentEnabled } = detail
+    if (preAnnotationUrgentEnabled === undefined || modelDescriptionUrgentEnabled === undefined) {
+      throw new Error('详情接口未返回完整的加急设置')
+    }
+    return { pre_annotation_urgent_enabled: preAnnotationUrgentEnabled, model_description_urgent_enabled: modelDescriptionUrgentEnabled }
+  },
+  async updateUrgentSwitches(scope: AiScope, switches: AiUrgentSwitches): Promise<AiUrgentSwitches> {
+    if (runtimeConfig.apiMode === 'mock') throw new Error('加急开关请使用真实接口模式测试')
+    const confirmed = await request<AiUrgentSwitches>(`${scopePath(scope)}/ai-urgent-switches`, { method: 'PATCH', body: JSON.stringify(switches) })
+    if (!confirmed || confirmed.pre_annotation_urgent_enabled !== switches.pre_annotation_urgent_enabled
+      || confirmed.model_description_urgent_enabled !== switches.model_description_urgent_enabled) {
+      throw new Error('接口未确认本次加急设置，请重新打开后核对')
+    }
+    return confirmed
+  },
+  async urgent(projectId: string, ids: string[], cancel: boolean): Promise<UrgentResult> {
+    if (!ids.length || ids.length > 200) throw new Error('每批加急数量应为 1 到 200 条')
     if (runtimeConfig.apiMode === 'mock') throw new Error('加急操作请使用真实接口模式测试')
-    return request(`${scopePath(scope)}${ids ? '/videos' : ''}/ai-urgent${cancel ? '/cancel' : ''}`, { method: 'POST', body: JSON.stringify({ features, ...(ids ? { video_ids: ids.map(Number) } : {}) }) })
+    return request(`${scopePath({ kind: 'projects', id: projectId })}/videos/ai-urgent${cancel ? '/cancel' : ''}`, { method: 'POST', body: JSON.stringify({ features: aiFeatures, video_ids: ids.map(Number) }) })
   },
 }

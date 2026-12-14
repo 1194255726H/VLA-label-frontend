@@ -14,6 +14,9 @@ export function normalizeProduct(value: unknown): Product {
   const owner = record(data.owner)
   return {
     preAnnotationEnabled: data.pre_annotation_enabled !== false, modelDescriptionEnabled: data.model_description_enabled !== false,
+    preAnnotationUrgentEnabled: typeof data.pre_annotation_urgent_enabled === 'boolean' ? data.pre_annotation_urgent_enabled : undefined,
+    modelDescriptionUrgentEnabled: typeof data.model_description_urgent_enabled === 'boolean' ? data.model_description_urgent_enabled : undefined,
+    hasUrgentPreAnnotation: data.has_urgent_pre_annotation === true, hasUrgentModelDescription: data.has_urgent_model_description === true,
     id: String(data.id), name: String(data.name || ''), description: String(data.description || ''), status: data.status as ProductStatus,
     ownerId: String(owner.id ?? data.owner_id ?? ''), ownerName: String(owner.display_name || owner.username || ''),
     teams: associations(data.teams), labelLibraries: associations(data.label_libraries), operationLibraries: associations(data.operation_libraries), deliveryAt: String(data.delivery_at || ''),
@@ -56,9 +59,9 @@ export const productApi = {
     const result = await request<{ items: unknown[]; total: number; pages?: number }>(`/api/products/?${params}`)
     return { items: result.items.map(normalizeProduct), total: result.total, pages: result.pages || Math.max(1, Math.ceil(result.total / query.pageSize)) }
   },
-  async detail(id: string): Promise<Product> {
+  async detail(id: string, options?: Pick<RequestInit, 'cache' | 'signal'>): Promise<Product> {
     if (runtimeConfig.apiMode === 'mock') { const item = mockProducts.find((product) => product.id === id); if (!item) throw new Error('生产项目不存在'); return mockStats(item) }
-    return normalizeProduct(await request(`/api/products/${encodeURIComponent(id)}`))
+    return normalizeProduct(await request(`/api/products/${encodeURIComponent(id)}`, options))
   },
   async save(payload: ProductPayload, id?: string) {
     validate(payload)

@@ -9,13 +9,12 @@ import { annotationApi } from '../services/annotationApi'
 import { annotationDataApi } from '../services/annotationDataApi'
 import { useRef, useState } from 'react'
 
-export function ProjectVideoActions({ video, tab, projectId, accountId, canManage, completionNode, onNavigate, onCopy, onChanged, onDeleted, onAssign, onRelease, onUrgent, onSkip, isOwner = false, onMessage }: {
+export function ProjectVideoActions({ video, tab, projectId, accountId, canManage, completionNode, onNavigate, onCopy, onChanged, onDeleted, onAssign, onRelease, onSkip, isOwner = false, onMessage }: {
   video: VideoListItem; tab: VideoTab; projectId: string; accountId: string; canManage: boolean; completionNode?: string
   onNavigate: (path: string) => void; onCopy: () => void; onChanged: () => void; onMessage: (message: string) => void
   onDeleted?: () => void
   onAssign: () => void
   onRelease: () => void
-  onUrgent: () => void
   onSkip: () => void
   isOwner?: boolean
 }) {
@@ -74,8 +73,6 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
     {canRecut && <button type="button" disabled={busy || !video.id} onClick={() => void perform('recut')}>{busy ? '处理中…' : '重新切割'}</button>}
     <RowActionMenu disabled={busy}>
       {canCopy && <button type="button" disabled={busy} onClick={onCopy}>复制</button>}
-      {canManage && <button type="button" disabled={busy} onClick={onUrgent}>加急</button>}
-
       {canCancel && <button type="button" className="danger-action" disabled={busy} onClick={() => void perform('cancel')}>作废</button>}
       <button type="button" className="danger-action" disabled={busy} onClick={() => void perform('delete')}>删除</button>
     </RowActionMenu>

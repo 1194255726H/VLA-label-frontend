@@ -219,7 +219,7 @@
 .management-table.product-table td.product-description-column { min-width: 220px; max-width: 280px; white-space: normal; overflow-wrap: anywhere; }
 .management-table.dataset-table { min-width: 2600px; }
 .management-table.dataset-table td.dataset-description-column { min-width: 220px; max-width: 280px; white-space: normal; overflow-wrap: anywhere; }
-.entity-name-line { display: flex; min-width: 0; align-items: center; }
+.entity-name-line { display: flex; min-width: 0; align-items: center; gap: 6px; }
 .entity-name-line > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .entity-name-line > .ai-urgent-badge { flex: none; white-space: nowrap; }
 .management-filters.dataset-filters { flex-wrap: wrap; }
@@ -907,7 +907,11 @@
 .ai-feature-fields legend { padding: 0 4px; color: #42536a; font-size: 12px; }
 .ai-feature-fields>label { display: inline-flex; align-items: center; gap: 8px; color: #42536a; font-size: 12px; }
 .ai-feature-fields input[type=checkbox] { width: 15px; height: 15px; min-height: 15px; margin: 0; padding: 0; accent-color: #2563eb; }
-.ai-urgent-badge { display: inline-block; margin-left: 6px; padding: 1px 5px; color: #cf3f50; background: #fff0ef; border-radius: 3px; font-size: 10px; font-weight: 500; }
+.ai-urgent-options { display: grid; gap: 12px; }
+.ai-urgent-options label { display: flex; min-height: 40px; align-items: center; gap: 10px; padding: 0 12px; border: 1px solid var(--border); border-radius: 5px; color: #42536a; font-size: 13px; }
+.ai-urgent-options label:has(input:enabled) { cursor: pointer; }
+.ai-urgent-options input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: inherit; }
+.ai-urgent-badge { display: inline-block; padding: 1px 5px; color: #cf3f50; background: #fff0ef; border-radius: 3px; font-size: 10px; font-weight: 500; }
 .video-batch-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--border); background: #f5f9ff; color: #526278; font-size: 12px; }
 .video-batch-form { display: flex; flex-direction: column; gap: 16px; max-height: 65vh; overflow-y: auto; padding: 2px 0 24px; }
 .video-batch-form>label { display: flex; flex-direction: column; gap: 10px; }

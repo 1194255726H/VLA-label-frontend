@@ -16,6 +16,7 @@ import { VideoInvalidationBadge } from '../components/VideoInvalidationBadge'
 import { SearchableMultiSelect } from '../components/SearchableMultiSelect'
 import { ProjectVideoActions } from '../components/ProjectVideoActions'
 import { annotationDataApi } from '../services/annotationDataApi'
+import { aiFeatures, aiLabels, aiManagementApi, batchChunks } from '../services/aiManagementApi'
 import { collectProjectVideos } from '../services/projectVideoQuery'
 import { projectApi, teamApi } from '../services/managementApi'
 import { productApi } from '../services/productApi'
@@ -68,6 +69,8 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
   const scanCache = useRef<{ key: string; items: VideoListItem[] } | undefined>(undefined)
   const [selectedVideos, setSelectedVideos] = useState<{ projectId: string; ids: Set<string> }>({ projectId, ids: new Set() })
   const [exporting, setExporting] = useState(false)
+  const [urgentAction, setUrgentAction] = useState<'mark' | 'cancel'>()
+  const urgentBusy = useRef(false)
   const [manualSyncOpen, setManualSyncOpen] = useState(false)
   const [copySelection, setCopySelection] = useState<{ projectId: string; ids: string[] }>()
   const canManage = copyPermissions(session).allowed
@@ -167,6 +170,44 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
     if (input.updatedStart && input.updatedEnd && input.updatedStart > input.updatedEnd) return setToast('更新时间开始日期不能晚于结束日期')
     setPage(1); setFilters(filtersForTab({ ...input, name: input.name.trim() }, stageTab))
   }
+  async function changeUrgency(cancel: boolean) {
+    if (!canManage || !selectedIds.size || tableLoading || urgentBusy.current) return
+    urgentBusy.current = true
+    setUrgentAction(cancel ? 'cancel' : 'mark')
+    setToast('')
+    const batches = batchChunks([...selectedIds])
+    const totals = aiFeatures.map((feature) => ({ feature, changed: 0, unchanged: 0, skipped: 0 }))
+    const action = cancel ? '取消加急' : '加急'
+    let confirmed = 0
+    let error = ''
+    try {
+      for (const ids of batches) {
+        const result = await aiManagementApi.urgent(projectId, ids, cancel)
+        const counts = totals.map(({ feature }) => {
+          const item = result?.[feature]
+          if (!item) throw new Error(`接口未返回${aiLabels[feature]}的处理结果`)
+          return item
+        })
+        totals.forEach((total, index) => {
+          const item = counts[index]
+          total.changed += (cancel ? item.cleared : item.marked) ?? 0
+          total.unchanged += (cancel ? item.not_urgent : item.already_urgent) ?? 0
+          total.skipped += item.skipped ?? 0
+        })
+        confirmed += ids.length
+      }
+    } catch (failure) {
+      error = failure instanceof Error ? failure.message : '操作失败'
+    } finally {
+      loadVideos()
+      urgentBusy.current = false
+      setUrgentAction(undefined)
+    }
+    const summary = totals.map(({ feature, changed, unchanged, skipped }) =>
+      `${aiLabels[feature]} ${action} ${changed} 条，${cancel ? '原未加急' : '已加急'} ${unchanged} 条，跳过 ${skipped} 条`,
+    ).join('。')
+    setToast(error ? `批量${action}未全部完成。${error}${confirmed ? `。已确认 ${confirmed} 条数据的结果。${summary}` : ''}` : summary)
+  }
   async function exportSelected() {
     if (!selectedIds.size || exporting) return
     setExporting(true)
@@ -177,7 +218,7 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
   }
   function renderCell(column: VideoColumn, video: VideoListItem): ReactNode {
     switch (column) {
-      case 'name': return <div className="entity-name"><strong title={video.filename}>{video.filename} <AiUrgencyBadge video={video} /></strong><VideoInvalidationBadge video={video} /><VideoCopyBadge video={video} /><small>ID: {video.id}</small></div>
+      case 'name': return <div className="entity-name"><div className="entity-name-line"><AiUrgencyBadge preAnnotation={Boolean(video.preAnnotationUrgentAt)} modelDescription={Boolean(video.modelDescriptionUrgentAt)} /><strong title={video.filename}>{video.filename}</strong></div><VideoInvalidationBadge video={video} /><VideoCopyBadge video={video} /><small>ID: {video.id}</small></div>
       case 'scene': return <VideoSceneEditor key={`${projectId}:${video.id}`} variant="table" workspace={{ ...video, projectId: video.projectId || projectId, videoId: video.id }} canEdit onUpdated={() => { loadVideos(); setToast('场景信息已更新') }} />
       case 'stage': return videoStages.find((item) => item.value === video.stage)?.label || '-'
       case 'node': return video.stage === 'human_processing' && nodeLabels[video.currentNode] ? <span className={`node-tag ${nodeToneByLabel(nodeLabels[video.currentNode])}`}>{nodeLabels[video.currentNode]}</span> : '-'
@@ -197,7 +238,7 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
       case 'cancelReasons': return video.cancelledReasons?.join('、') || '-'
       case 'cancelBy': return video.cancelledByName || video.cancelledById || '-'
       case 'cancelAt': return video.cancelledAt ? formatDateTime(video.cancelledAt) : '-'
-      case 'operations': return <ProjectVideoActions video={video} tab={stageTab} projectId={projectId} accountId={String(session.account.id)} canManage={canManage} completionNode={project?.completionNode} onNavigate={navigate} onCopy={() => setCopySelection({ projectId, ids: [video.id] })} isOwner={project?.ownerId === String(session.account.id)} onAssign={() => setAssignVideo(video)} onRelease={() => setBatchAction({ action: 'release', ids: [video.id], single: true })} onUrgent={() => setBatchAction({ action: 'urgent', ids: [video.id], single: true })} onSkip={() => setBatchAction({ action: 'skip', ids: [video.id], single: true })} onChanged={loadVideos} onDeleted={() => { toggleSelection([video.id], false); setCollectorReload((value) => value + 1) }} onMessage={setToast} />
+      case 'operations': return <ProjectVideoActions video={video} tab={stageTab} projectId={projectId} accountId={String(session.account.id)} canManage={canManage} completionNode={project?.completionNode} onNavigate={navigate} onCopy={() => setCopySelection({ projectId, ids: [video.id] })} isOwner={project?.ownerId === String(session.account.id)} onAssign={() => setAssignVideo(video)} onRelease={() => setBatchAction({ action: 'release', ids: [video.id], single: true })} onSkip={() => setBatchAction({ action: 'skip', ids: [video.id], single: true })} onChanged={loadVideos} onDeleted={() => { toggleSelection([video.id], false); setCollectorReload((value) => value + 1) }} onMessage={setToast} />
     }
   }
   function executionFilter(stage: MachineStage) { return <label key={stage}><span>{machineLabels[stage]}</span><div className="filter-control"><select aria-label={machineLabels[stage]} value={input.executions[stage]} onChange={(event) => patch({ executions: { ...input.executions, [stage]: event.target.value as VideoListFilters['executions'][MachineStage] } })}><option value="">全部</option>{executionStates.map((status) => <option key={status} value={status}>{videoStageStatusLabels[status]}</option>)}</select></div></label> }
@@ -209,7 +250,12 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
       const stats = stageStats.key === statsKey ? stageStats.data : undefined, count = tab.value === '' ? stats?.total : stats?.items.find((item) => item.stage === tab.value)?.count ?? (stats ? 0 : undefined)
       return <button key={tab.value || 'all'} type="button" className={stageTab === tab.value ? 'active' : ''} onClick={() => changeTab(tab.value as VideoTab)}>{tab.label}{tab.value !== 'abnormal' && <span>{count ?? '—'}</span>}</button>
     })}</div><div className="project-video-toolbar-actions">{canManage && stageTab !== 'cancelled' && <button className="secondary-button" type="button" disabled={!selectedIds.size} onClick={() => setCopySelection({ projectId, ids: [...selectedIds] })}>批量复制（{selectedIds.size}）</button>}<button className="secondary-button" type="button" disabled={tableLoading} onClick={refreshData}>刷新</button><button className="secondary-button" type="button" disabled={!selectedIds.size || exporting} onClick={() => void exportSelected()}><Download size={16} />{exporting ? '正在导出…' : '导出 CSV'}</button><button className="primary-button" type="button" onClick={() => setManualSyncOpen(true)}><Database size={16} />手动同步</button></div></div>
-    {canManage && selectedIds.size > 0 && <div className="video-batch-toolbar"><span>已选择 {selectedIds.size} 条数据</span>{(['assign', 'release', 'urgent', 'skip'] as VideoBatchAction[]).filter((action) => action !== 'urgent' || stageTab !== 'completed').map((action) => <button type="button" className="secondary-button compact" key={action} disabled={tableLoading} onClick={() => setBatchAction({ action, ids: [...selectedIds] })}>{{ assign: '批量分配', release: '批量释放', urgent: '批量加急', skip: '批量跳过' }[action]}</button>)}</div>}
+    {canManage && selectedIds.size > 0 && <div className="video-batch-toolbar">
+      <span>已选择 {selectedIds.size} 条数据</span>
+      {(['assign', 'release', 'skip'] as const).map((action) => <button type="button" className="secondary-button compact" key={action} disabled={tableLoading || Boolean(urgentAction)} onClick={() => setBatchAction({ action, ids: [...selectedIds] })}>{{ assign: '批量分配', release: '批量释放', skip: '批量跳过' }[action]}</button>)}
+      <button type="button" className="secondary-button compact" disabled={tableLoading || Boolean(urgentAction)} onClick={() => void changeUrgency(false)}>{urgentAction === 'mark' ? '正在加急…' : '批量加急'}</button>
+      <button type="button" className="secondary-button compact" disabled={tableLoading || Boolean(urgentAction)} onClick={() => void changeUrgency(true)}>{urgentAction === 'cancel' ? '正在取消加急…' : '批量取消加急'}</button>
+    </div>}
     <CollapsibleFilterForm onSubmit={(event) => { event.preventDefault(); search() }} onReset={() => { setInput(emptyVideoFilters()); setFilters(emptyVideoFilters()); setPage(1) }}>
       <label><span>数据名称</span><div className="filter-control"><Search size={16} /><input value={input.name} onChange={(event) => patch({ name: event.target.value })} placeholder="请输入数据名称或 ID" /></div></label>
       <div className="project-video-multi-filter"><span>采集人</span><SearchableMultiSelect label="采集人" clearSearchOnSelect value={input.collectors} options={collectorOptions} loading={collectorsLoading} onChange={(collectors) => patch({ collectors })} />{!collectorsLoading && collectorData.error && <small className="inline-error">{collectorData.error}<button type="button" onClick={() => setCollectorReload((value) => value + 1)}>重试</button></small>}</div>

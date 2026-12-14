@@ -251,11 +251,16 @@ export type ProjectStatus = 'not-started' | 'running' | 'paused' | 'finished' | 
 
 export type ProductStatus = 'not_started' | 'running' | 'paused' | 'finished'
 export interface ProductAssociation { id: string; name: string; status?: string; inUse?: boolean }
-export interface Product {
+export interface AiUrgentStatus {
+  preAnnotationUrgentEnabled?: boolean
+  modelDescriptionUrgentEnabled?: boolean
+  hasUrgentPreAnnotation?: boolean
+  hasUrgentModelDescription?: boolean
+}
+
+export interface Product extends AiUrgentStatus {
   preAnnotationEnabled?: boolean
   modelDescriptionEnabled?: boolean
-  preAnnotationUrgentAt?: string | null
-  modelDescriptionUrgentAt?: string | null
   id: string
   name: string
   description: string
@@ -292,11 +297,11 @@ export interface ProductPayload {
 }
 export interface ProductQuery { page: number; pageSize: number; name?: string; status?: ProductStatus; teamId?: string; ownerId?: string }
 
-export interface ManagedProject {
+export interface ManagedProject extends AiUrgentStatus {
   preAnnotationEnabled?: boolean
   modelDescriptionEnabled?: boolean
-  preAnnotationUrgentAt?: string | null
-  modelDescriptionUrgentAt?: string | null
+  effectivePreAnnotationUrgentEnabled?: boolean
+  effectiveModelDescriptionUrgentEnabled?: boolean
   id: string
   productId?: string
   productName?: string

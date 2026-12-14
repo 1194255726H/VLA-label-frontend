@@ -93,6 +93,10 @@ function normalizeProject(item: Record<string, unknown>): ManagedProject {
   const rawTeams = itemsOf(item.teams)
   const owner = record(item.owner)
   const workConfig = record(item.work_config || item.workConfig)
+  // The list exposes these fields at the top level, while details include them in work_config.
+  const preAnnotationUrgent = item.pre_annotation_urgent_enabled ?? workConfig.pre_annotation_urgent_enabled
+  const modelDescriptionUrgent = item.model_description_urgent_enabled ?? workConfig.model_description_urgent_enabled
+  const urgentDefault = item.work_config === null ? false : undefined
   const rawLabelLibraryIds = workConfig.label_library_ids || item.labelLibraryIds
   const completionLabels: Record<string, ManagedProject['completionNode']> = { annotation: '标注', quality_check: '质检', review: '审核', acceptance: '验收' }
   const currentNodeLabels: Record<string, NonNullable<ManagedProject['currentNode']>> = { annotation: '标注', quality_check: '质检', review: '审核', acceptance: '验收' }
@@ -101,6 +105,11 @@ function normalizeProject(item: Record<string, unknown>): ManagedProject {
   return {
     ...productReference(item),
     preAnnotationEnabled: workConfig.pre_annotation_enabled !== false, modelDescriptionEnabled: workConfig.model_description_enabled !== false,
+    preAnnotationUrgentEnabled: typeof preAnnotationUrgent === 'boolean' ? preAnnotationUrgent : urgentDefault,
+    modelDescriptionUrgentEnabled: typeof modelDescriptionUrgent === 'boolean' ? modelDescriptionUrgent : urgentDefault,
+    effectivePreAnnotationUrgentEnabled: (item.effective_pre_annotation_urgent_enabled ?? workConfig.effective_pre_annotation_urgent_enabled) === true,
+    effectiveModelDescriptionUrgentEnabled: (item.effective_model_description_urgent_enabled ?? workConfig.effective_model_description_urgent_enabled) === true,
+    hasUrgentPreAnnotation: item.has_urgent_pre_annotation === true, hasUrgentModelDescription: item.has_urgent_model_description === true,
     supplier: normalizeSupplier(item.supplier) || null, fleetSupplierId: item.fleet_supplier_id == null ? undefined : String(item.fleet_supplier_id), autoSyncTime: item.auto_sync_time == null ? null : String(item.auto_sync_time),
     invalidIntervalList: normalizeInvalidIntervalList(item.invalid_interval_list),
     id: String(item.id || item.projectId || ''), code: String(item.code || item.projectCode || ''), name: String(item.name || item.projectName || ''), desc: String(item.desc || item.description || ''), duration: num(item.duration ?? item.duration_seconds ?? item.video_duration),
@@ -139,14 +148,14 @@ export const projectApi = {
       if (pendingProjectLists.get(key) === requestPromise) pendingProjectLists.delete(key)
     }
   },
-  async detail(projectId: string): Promise<ManagedProject> {
+  async detail(projectId: string, options?: Pick<RequestInit, 'cache' | 'signal'>): Promise<ManagedProject> {
     if (runtimeConfig.apiMode === 'mock') {
       await delay()
       const project = projects.find((item) => item.id === projectId)
       if (!project) throw new Error('项目不存在')
       return clone(project)
     }
-    const result = await request<Record<string, unknown>>(`/api/projects/${encodeURIComponent(projectId)}`)
+    const result = await request<Record<string, unknown>>(`/api/projects/${encodeURIComponent(projectId)}`, options)
     return normalizeProject(record(result.project || result))
   },
   async save(payload: ProjectPayload): Promise<ManagedProject[]> {
