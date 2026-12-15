@@ -1,4 +1,4 @@
-import { assignable, releasable, preAnnotationAction } from '../services/aiManagementApi'
+import { aiManagementApi, assignable, releasable, preAnnotationAction } from '../services/aiManagementApi'
 import { RowActionMenu } from './RowActionMenu'
 import { Eye } from 'lucide-react'
 import type { VideoListItem, TaskNode } from '../types/api'
@@ -30,10 +30,15 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
   const canCancel = canManage && !['completed', 'cancelled'].includes(video.stage || '')
   const canRetry = canManage && video.stage === 'pre_annotation' && failed && ['', 'pre_annotation', 'abnormal'].includes(tab)
   const canRecut = canManage && video.stage === 'cutting' && failed && (tab === '' || tab === 'abnormal')
+  const showDescriptionUrgent = canManage && video.stage === 'model_description'
+  const descriptionStatus = video.stageStatus ?? video.modelDescriptionStatus
+  const canMarkDescriptionUrgent = showDescriptionUrgent && Boolean(video.id) && !video.modelDescriptionUrgentAt
+    && (descriptionStatus === 'queued' || descriptionStatus === 'retrying')
   const missing = '暂不可用：尚未提供此操作的后端接口'
-  async function perform(operation: 'retry' | 'recut' | 'cancel' | 'delete') {
+  async function perform(operation: 'retry' | 'recut' | 'cancel' | 'delete' | 'urgent') {
     if (busyRef.current) return
     if (operation === 'retry' && !canRetry || operation === 'recut' && !canRecut) return
+    if (operation === 'urgent' && !canMarkDescriptionUrgent) return
     if (operation === 'delete' && (!window.confirm(`确认删除“${video.filename}”？删除后该数据将从数据集中移除。`))) return
     if (operation === 'cancel') {
       const endNode = (Object.keys(nodeLabels) as TaskNode[]).find((key) => nodeLabels[key] === completionNode)
@@ -48,6 +53,13 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
       } else if (operation === 'recut') {
         await annotationDataApi.forceRecut(video.id)
         onMessage('已提交重新切割')
+      } else if (operation === 'urgent') {
+        const result = await aiManagementApi.urgent(video.projectId || projectId, [video.id], false, ['model_description'])
+        const counts = result?.model_description
+        if (counts?.marked) onMessage('AI 描述已加急')
+        else if (counts?.already_urgent) onMessage('该任务已加急')
+        else if (counts?.skipped) onMessage('任务状态已变化，未加急')
+        else onMessage('接口未确认 AI 描述加急结果')
       } else if (operation === 'delete') {
         await annotationDataApi.deleteVideo(video.projectId || projectId, video.id)
         onMessage('数据已删除')
@@ -74,6 +86,7 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
     {canRecut && <button type="button" disabled={busy || !video.id} onClick={() => void perform('recut')}>{busy ? '处理中…' : '重新切割'}</button>}
     <RowActionMenu disabled={busy}>
       {canCopy && <button type="button" disabled={busy} onClick={onCopy}>复制</button>}
+      {showDescriptionUrgent && <button type="button" disabled={busy || !canMarkDescriptionUrgent} title={video.modelDescriptionUrgentAt ? 'AI 描述已加急' : '排队中或重试中的 AI 描述任务可加急'} onClick={() => void perform('urgent')}>加急</button>}
       {canCancel && <button type="button" className="danger-action" disabled={busy} onClick={() => void perform('cancel')}>作废</button>}
       <button type="button" className="danger-action" disabled={busy} onClick={() => void perform('delete')}>删除</button>
     </RowActionMenu>

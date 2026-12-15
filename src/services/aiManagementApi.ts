@@ -105,9 +105,10 @@ export const aiManagementApi = {
     }
     return confirmed
   },
-  async urgent(projectId: string, ids: string[], cancel: boolean): Promise<UrgentResult> {
+  async urgent(projectId: string, ids: string[], cancel: boolean, features: readonly AiFeature[] = aiFeatures): Promise<UrgentResult> {
     if (!ids.length || ids.length > 200) throw new Error('每批加急数量应为 1 到 200 条')
+    if (!positiveId(projectId) || ids.some((id) => !positiveId(id))) throw new Error('数据集或视频 ID 无效')
     if (runtimeConfig.apiMode === 'mock') throw new Error('加急操作请使用真实接口模式测试')
-    return request(`${scopePath({ kind: 'projects', id: projectId })}/videos/ai-urgent${cancel ? '/cancel' : ''}`, { method: 'POST', body: JSON.stringify({ features: aiFeatures, video_ids: ids.map(Number) }) })
+    return request(`${scopePath({ kind: 'projects', id: projectId })}/videos/ai-urgent${cancel ? '/cancel' : ''}`, { method: 'POST', body: JSON.stringify({ features, video_ids: ids.map(Number) }) })
   },
 }
