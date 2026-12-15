@@ -25,6 +25,7 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
   const failed = video.stageStatus === 'failed'
   const canProcess = human && (canManage || video.currentAssigneeId === accountId)
   const canRelease = human && Boolean(video.currentAssigneeId) && (canManage || isOwner || video.currentAssigneeId === accountId)
+  const releaseEnabled = canRelease && releasable(video)
   const canCopy = canManage && tab !== 'cancelled'
   const canCancel = canManage && !['completed', 'cancelled'].includes(video.stage || '')
   const canRetry = canManage && video.stage === 'pre_annotation' && failed && ['', 'pre_annotation', 'abnormal'].includes(tab)
@@ -64,7 +65,7 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
     <button type="button" disabled={busy || !video.id} onClick={() => onNavigate(`${url}?readonly=1`)}><Eye size={15} />查看</button>
     {canProcess && <button type="button" disabled={busy} onClick={() => onNavigate(url)}>处理</button>}
     {canManage && video.stage === 'completed' && <button type="button" disabled={busy} onClick={() => onNavigate(`${url}?invalid_only=1`)}>处理</button>}
-    {canRelease && <button type="button" disabled={busy || !releasable(video)} title={releasable(video) ? "解除分配，返回分配池" : "任务已开始或状态不满足释放条件"} onClick={onRelease}>释放</button>}
+    {canRelease && <button type="button" disabled={busy || !releaseEnabled} title={releaseEnabled ? '解除分配，返回待分配池' : '当前任务不满足释放条件'} onClick={onRelease}>释放</button>}
     {canManage && assignable(video) && <button type="button" disabled={busy} onClick={onAssign}>分配</button>}
     {canManage && preAnnotationAction(video) && <button type="button" disabled={busy} onClick={onSkip}>跳过 AI 预处理</button>}
     {canManage && video.stage === 'model_description' && video.stageStatus !== 'running' && <button type="button" disabled title="AI 描述暂无单条或批量跳过接口">跳过 AI 描述</button>}

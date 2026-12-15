@@ -26,7 +26,12 @@ export interface BatchItem { video_id: number; success?: boolean; released?: boo
 export interface BatchResult { total: number; success?: number; failed?: number; released?: number; skipped?: number; items: BatchItem[] }
 export type UrgentResult = Partial<Record<AiFeature, { marked?: number; already_urgent?: number; skipped?: number; cleared?: number; not_urgent?: number }>>
 export function assignable(video: VideoListItem) { return video.stage === 'human_processing' && !video.currentAssigneeId && video.videoStatus === 'pending' && Boolean(nodeLabels[video.currentNode]) }
-export function releasable(video: VideoListItem) { return video.stage === 'human_processing' && Boolean(video.currentAssigneeId) && video.videoStatus === 'pending' && Boolean(nodeLabels[video.currentNode]) }
+export function releasable(video: VideoListItem) {
+  return video.stage === 'human_processing'
+    && Boolean(video.currentAssigneeId)
+    && (video.videoStatus === 'pending' || video.videoStatus === 'in_progress')
+    && Object.hasOwn(nodeLabels, video.currentNode)
+}
 export function preAnnotationAction(video: VideoListItem): 'skip' | 'advance' | undefined {
   if (video.stage !== 'pre_annotation') return undefined
   if (video.stageStatus === 'failed' || video.stageStatus === 'cancelled') return 'advance'

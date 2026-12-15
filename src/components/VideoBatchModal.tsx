@@ -107,7 +107,14 @@ export function VideoBatchModal({ projectId, ids, action, single = false, onClos
   return <Modal title={title} onClose={() => { if (!busyRef.current) onClose() }} footer={<><button className="secondary-button" type="button" disabled={busy} onClick={onClose}>{result.length ? '关闭' : '取消'}</button>{!result.length && <button className="primary-button" type="button" disabled={!ready} onClick={() => void submit()}>{busy ? '提交中…' : action === 'assign' ? '分配' : action === 'release' ? '释放' : singleAdvance ? '确认放行' : '确认跳过'}</button>}</>}>
     <div className="video-batch-form"><p>已选择 {ids.length} 条数据</p>{!data && !error && <p>正在加载所选数据…</p>}
     {error && <p className="inline-error" role="alert">{error}{!data && <button type="button" onClick={() => { setError(''); setReload((value) => value + 1) }}>重新加载</button>}</p>}
-    {data && (action === 'assign' || action === 'release') && <>{skipped > 0 && <p>已跳过 {skipped} 条不符合{action === 'assign' ? '分配' : '释放'}条件的数据。</p>}{!eligible.length && <p>没有符合条件的数据。</p>}{action === 'release' && <p>{single ? `确认释放“${eligible[0]?.filename || data.videos[0]?.filename || ''}”？` : `确认释放 ${eligible.length} 条数据？`}释放后返回当前节点的待分配池。</p>}</>}
+    {data && (action === 'assign' || action === 'release') && <>
+      {skipped > 0 && <p>已跳过 {skipped} 条不符合{action === 'assign' ? '分配' : '释放'}条件的数据。</p>}
+      {!eligible.length && <p>没有符合条件的数据。</p>}
+      {action === 'release' && eligible.length > 0 && <>
+        <p>{single ? `确认释放“${eligible[0].filename}”？` : `确认释放 ${eligible.length} 条数据？`}释放后返回当前节点的待分配池。</p>
+        <p>释放会删除未提交的人工草稿。</p>
+      </>}
+    </>}
     {data && action === 'assign' && groups.map(({ node, videos }) => {
       const assigneeId = assignees[node] || ''
       const options = (data.members[node] || []).map((user) => ({ id: user.id, name: `${user.name}${user.teamName ? ` · ${user.teamName}` : ''}` }))
