@@ -829,6 +829,8 @@
 .stage-status.succeeded { color: #168267; }
 .stage-status.failed,.stage-status.cancelled { color: #bd4545; }
 .project-video-table th:last-child,.project-video-table td:last-child { min-width: 150px; }
+.project-video-table td:last-child .row-actions { flex-wrap: wrap; row-gap: 4px; }
+.project-video-table td:last-child .row-actions > button { flex: none; }
 
 /* Data copying */
 .video-copy-dialog { display: flex; flex-direction: column; gap: 16px; }
