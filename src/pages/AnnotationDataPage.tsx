@@ -218,7 +218,7 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
   }
   function renderCell(column: VideoColumn, video: VideoListItem): ReactNode {
     switch (column) {
-      case 'name': return <div className="entity-name"><div className="entity-name-line"><AiUrgencyBadge preAnnotation={Boolean(video.preAnnotationUrgentAt)} modelDescription={Boolean(video.modelDescriptionUrgentAt)} /><strong title={video.filename}>{video.filename}</strong></div><VideoInvalidationBadge video={video} /><VideoCopyBadge video={video} /><small>ID: {video.id}</small></div>
+      case 'name': return <div className="entity-name"><div className="entity-name-line"><AiUrgencyBadge video={video} dataset={project} /><strong title={video.filename}>{video.filename}</strong></div><VideoInvalidationBadge video={video} /><VideoCopyBadge video={video} /><small>ID: {video.id}</small></div>
       case 'scene': return <VideoSceneEditor key={`${projectId}:${video.id}`} variant="table" workspace={{ ...video, projectId: video.projectId || projectId, videoId: video.id }} canEdit onUpdated={() => { loadVideos(); setToast('场景信息已更新') }} />
       case 'stage': return videoStages.find((item) => item.value === video.stage)?.label || '-'
       case 'node': return video.stage === 'human_processing' && nodeLabels[video.currentNode] ? <span className={`node-tag ${nodeToneByLabel(nodeLabels[video.currentNode])}`}>{nodeLabels[video.currentNode]}</span> : '-'

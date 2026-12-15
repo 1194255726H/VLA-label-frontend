@@ -96,6 +96,10 @@ function normalizeProject(item: Record<string, unknown>): ManagedProject {
   // The list exposes these fields at the top level, while details include them in work_config.
   const preAnnotationUrgent = item.pre_annotation_urgent_enabled ?? workConfig.pre_annotation_urgent_enabled
   const modelDescriptionUrgent = item.model_description_urgent_enabled ?? workConfig.model_description_urgent_enabled
+  const effectivePreAnnotation = item.effective_pre_annotation_enabled ?? workConfig.effective_pre_annotation_enabled
+  const effectiveModelDescription = item.effective_model_description_enabled ?? workConfig.effective_model_description_enabled
+  const effectivePreAnnotationUrgent = item.effective_pre_annotation_urgent_enabled ?? workConfig.effective_pre_annotation_urgent_enabled
+  const effectiveModelDescriptionUrgent = item.effective_model_description_urgent_enabled ?? workConfig.effective_model_description_urgent_enabled
   const urgentDefault = item.work_config === null ? false : undefined
   const rawLabelLibraryIds = workConfig.label_library_ids || item.labelLibraryIds
   const completionLabels: Record<string, ManagedProject['completionNode']> = { annotation: '标注', quality_check: '质检', review: '审核', acceptance: '验收' }
@@ -104,11 +108,13 @@ function normalizeProject(item: Record<string, unknown>): ManagedProject {
   const annotationGuideline = normalizeAnnotationGuideline(item.annotation_guideline ?? item.annotationGuideline ?? workConfig.annotation_guideline)
   return {
     ...productReference(item),
-    preAnnotationEnabled: workConfig.pre_annotation_enabled !== false, modelDescriptionEnabled: workConfig.model_description_enabled !== false,
+    preAnnotationEnabled: (item.pre_annotation_enabled ?? workConfig.pre_annotation_enabled) !== false, modelDescriptionEnabled: (item.model_description_enabled ?? workConfig.model_description_enabled) !== false,
+    effectivePreAnnotationEnabled: typeof effectivePreAnnotation === 'boolean' ? effectivePreAnnotation : undefined,
+    effectiveModelDescriptionEnabled: typeof effectiveModelDescription === 'boolean' ? effectiveModelDescription : undefined,
     preAnnotationUrgentEnabled: typeof preAnnotationUrgent === 'boolean' ? preAnnotationUrgent : urgentDefault,
     modelDescriptionUrgentEnabled: typeof modelDescriptionUrgent === 'boolean' ? modelDescriptionUrgent : urgentDefault,
-    effectivePreAnnotationUrgentEnabled: (item.effective_pre_annotation_urgent_enabled ?? workConfig.effective_pre_annotation_urgent_enabled) === true,
-    effectiveModelDescriptionUrgentEnabled: (item.effective_model_description_urgent_enabled ?? workConfig.effective_model_description_urgent_enabled) === true,
+    effectivePreAnnotationUrgentEnabled: typeof effectivePreAnnotationUrgent === 'boolean' ? effectivePreAnnotationUrgent : undefined,
+    effectiveModelDescriptionUrgentEnabled: typeof effectiveModelDescriptionUrgent === 'boolean' ? effectiveModelDescriptionUrgent : undefined,
     hasUrgentPreAnnotation: item.has_urgent_pre_annotation === true, hasUrgentModelDescription: item.has_urgent_model_description === true,
     supplier: normalizeSupplier(item.supplier) || null, fleetSupplierId: item.fleet_supplier_id == null ? undefined : String(item.fleet_supplier_id), autoSyncTime: item.auto_sync_time == null ? null : String(item.auto_sync_time),
     invalidIntervalList: normalizeInvalidIntervalList(item.invalid_interval_list),

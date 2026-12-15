@@ -300,6 +300,8 @@ export interface ProductQuery { page: number; pageSize: number; name?: string; s
 export interface ManagedProject extends AiUrgentStatus {
   preAnnotationEnabled?: boolean
   modelDescriptionEnabled?: boolean
+  effectivePreAnnotationEnabled?: boolean
+  effectiveModelDescriptionEnabled?: boolean
   effectivePreAnnotationUrgentEnabled?: boolean
   effectiveModelDescriptionUrgentEnabled?: boolean
   id: string
