@@ -73,7 +73,7 @@ npm run build:real
 - AI 功能生效状态由全局、生产项目和数据集三层开关共同决定。加急开关由生产项目和数据集两层设置共同决定，数据集的生效值由 `effective_*_urgent_enabled` 返回。
 - 视频列表中的“批量加急”和“批量取消加急”直接处理勾选的数据，分别调用 `/videos/ai-urgent` 和 `/videos/ai-urgent/cancel`。请求同时包含两个 AI 环节，按最多 200 条分批提交，由接口判断任务资格并返回各环节计数。视频名称前根据 `pre_annotation_urgent_at` / `model_description_urgent_at` 显示加急标签。
 - 网络或整批错误时停止后续批次，刷新已提交数据并展示结果，避免盲目重试。批量返回的节点不一致等逐条错误保留明细。
-- 生产项目和数据集的“更多操作 → 加急”提供 AI 预处理、AI 描述两个可独立勾选的选项。打开弹窗时从详情接口读取自身开关，保存由对应的 `PATCH /ai-urgent-switches` 响应确认。两级列表根据 `has_urgent_pre_annotation` / `has_urgent_model_description` 在名称前显示加急标签。
+- 生产项目和数据集的“更多操作 → 加急”提供 AI 预处理、AI 描述两个可独立勾选的选项。打开弹窗时从详情接口读取自身开关，保存由对应的 `PATCH /ai-urgent-switches` 响应确认。两级列表在 `has_urgent_pre_annotation`、`has_urgent_model_description`、`pre_annotation_urgent_enabled`、`model_description_urgent_enabled` 任一为 `true` 时，在名称前显示加急标签。
 - AI 预处理跳过已接入最新协议：单条 `POST /api/projects/{pid}/videos/{vid}/pre-annotation/skip`，批量 `POST /api/projects/{pid}/pre-annotation/skip`。运行中也可跳过，提示会尝试取消外部任务，不生成 AI 草稿，随后进入人工标注。可填写最多 500 字原因，批量按不超过 200 条拆分，按 `items[].ok` 逐条统计。
 - 失败 / 已取消的预标注通过单条“跳过 AI 预处理”按钮进入失败放行确认弹窗，调用 `POST /api/projects/{pid}/videos/{vid}/pre-annotation/advance`，保留失败记录。混合批量跳过时，排队 / 执行 / 等待重试走批量 skip，失败 / 已取消逐条 advance（没有批量 advance 接口）；不符合条件及 AI 描述数据均排除，显示数量和原因。
 - AI 描述的单条和批量跳过入口保持禁用。

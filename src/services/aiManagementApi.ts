@@ -75,7 +75,7 @@ export const aiManagementApi = {
       const parent = productId ? await productApi.detail(productId) : undefined
       return { ...own, effective_pre_annotation_enabled: own.pre_annotation_enabled && parent?.preAnnotationEnabled !== false, effective_model_description_enabled: own.model_description_enabled && parent?.modelDescriptionEnabled !== false }
     }
-    return request(`${scopePath(scope)}/ai-switches`, { signal })
+    return request(`${scopePath(scope)}/ai-switches`, { cache: 'no-store', signal })
   },
   async assign(projectId: string, items: Array<{ videoId: string; node: TaskNode; assigneeId: string }>): Promise<BatchResult> {
     if (!items.length || items.length > 200) throw new Error('每批分配数量应为 1 到 200 条')
@@ -96,11 +96,15 @@ export const aiManagementApi = {
     }
     return { pre_annotation_urgent_enabled: preAnnotationUrgentEnabled, model_description_urgent_enabled: modelDescriptionUrgentEnabled }
   },
-  async updateUrgentSwitches(scope: AiScope, switches: AiUrgentSwitches): Promise<AiUrgentSwitches> {
+  async updateUrgentSwitches(scope: AiScope, changes: Partial<AiUrgentSwitches>): Promise<AiUrgentSwitches> {
     if (runtimeConfig.apiMode === 'mock') throw new Error('加急开关请使用真实接口模式测试')
-    const confirmed = await request<AiUrgentSwitches>(`${scopePath(scope)}/ai-urgent-switches`, { method: 'PATCH', body: JSON.stringify(switches) })
-    if (!confirmed || confirmed.pre_annotation_urgent_enabled !== switches.pre_annotation_urgent_enabled
-      || confirmed.model_description_urgent_enabled !== switches.model_description_urgent_enabled) {
+    const confirmed = await request<AiUrgentSwitches>(`${scopePath(scope)}/ai-urgent-switches`, { method: 'PATCH', body: JSON.stringify(changes) })
+    if (typeof confirmed?.pre_annotation_urgent_enabled !== 'boolean'
+      || typeof confirmed.model_description_urgent_enabled !== 'boolean'
+      || aiFeatures.some((feature) => {
+        const key = `${feature}_urgent_enabled` as const
+        return changes[key] !== undefined && changes[key] !== confirmed[key]
+      })) {
       throw new Error('接口未确认本次加急设置，请重新打开后核对')
     }
     return confirmed
