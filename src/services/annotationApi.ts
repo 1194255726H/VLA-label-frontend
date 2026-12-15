@@ -171,6 +171,16 @@ async function loadTaskConfiguration(projectId: string) {
   return { annotationGuideline: normalizeAnnotationGuideline(projectData.annotation_guideline ?? projectData.annotationGuideline ?? config.annotation_guideline), product: productReference(projectData), completionNode: taskNodeFromApi(projectData.completion_node || config.completion_node), labels: groups.flatMap((group) => group.items).filter((item) => item.enabled !== false).map((item) => ({ id: String(item.id), name: String(item.name || ''), code: String(item.code || ''), color: String(item.color || '#2563EB'), appliesTo: String(item.applies_to || 'goal') as 'goal' | 'action', enabled: true, createdAt: String(item.created_at || '') })), bound: ids.length > 0, operationLibraryId: String(config.operation_library_id || ''), operationLibraryName: String(config.operation_library_name || '') }
 }
 
+function findBackendSegment(segment: AnnotationSegment, candidates: AnnotationSegment[]) {
+  const byId = candidates.find((item) => item.id === segment.id)
+  if (byId) return byId
+  // Generated segments can have missing or zero-based sequence numbers in older revisions.
+  const byRange = candidates.filter((item) => item.startFrame === segment.startFrame && item.endFrame === segment.endFrame)
+  if (byRange.length === 1) return byRange[0]
+  const bySequence = candidates.filter((item) => item.sequence === segment.sequence)
+  return bySequence.length === 1 ? bySequence[0] : undefined
+}
+
 function normalizeWorkspace(projectId: string, videoId: string, raw: Record<string, unknown>, labels: AnnotationWorkspace['labels'], labelLibraryBound: boolean, operationLibraryId: string, operationLibraryName: string, viewOnly: boolean, allowCompletedInvalidEdit = false, completionNode?: TaskNode): AnnotationWorkspace {
   const task = (raw.task || raw) as Record<string, unknown>
   const selectedVideo = (raw.selected_video || task.selected_video || {}) as Record<string, unknown>
@@ -195,27 +205,61 @@ function normalizeWorkspace(projectId: string, videoId: string, raw: Record<stri
     ...normalizeInvalidReason(range), isSample: range.is_sample === true,
   }))
   const goals = rawGoals.map((goal, index) => ({ id: String(goal.id || `goal-${goal.sequence ?? index + 1}`), sequence: Number(goal.sequence ?? index + 1), type: 'goal' as const, startFrame: goal.start_frame == null ? msToFrame(goal.start_ms, frameRate) : Number(goal.start_frame), endFrame: goal.end_frame == null ? msToFrame(goal.end_ms, frameRate) : Number(goal.end_frame), labelId: goal.label_id == null ? undefined : String(goal.label_id), labelCode: String(goal.label_code || ''), labelName: labels.find((label) => label.id === String(goal.label_id))?.name, color: labels.find((label) => label.id === String(goal.label_id))?.color || '#2563EB', descriptionZh: '', ...readSegmentDescriptions(goal), ...readSegmentMeta(goal) }))
-  const backendSegmentFieldsById = new Map<string, Partial<AnnotationSegment>>()
+  const backendGoalFields = new Map<string, Partial<AnnotationSegment>>()
   rawGoals.forEach((goal, index) => {
-    backendSegmentFieldsById.set(goals[index].id, { ...readSegmentDescriptions(goal), ...readSegmentMeta(goal) })
-    if (Array.isArray(goal.actions)) goal.actions.forEach((action, actionIndex) => {
-      const sequence = Number(action.sequence ?? actionIndex + 1)
-      backendSegmentFieldsById.set(String(action.id || `${goals[index].id}-A${String(sequence).padStart(3, '0')}`), { ...readSegmentDescriptions(action), ...readSegmentMeta(action) })
+    backendGoalFields.set(goals[index].id, { ...readSegmentDescriptions(goal), ...readSegmentMeta(goal) })
+  })
+  const backendActionFields = new Map<string, Partial<AnnotationSegment>>()
+  const backendKeyFrameFields = new Set<string>()
+  const actions = rawGoals.flatMap((goal, goalIndex): AnnotationSegment[] => {
+    if (!Array.isArray(goal.actions)) return []
+    const parent = goals[goalIndex]
+    return (goal.actions as Array<Record<string, unknown>>).map((action, index) => {
+      const noAction = action.segment_type === 'no_action' || action.system_code === 'NO_ACTION'
+      const sequence = Number(action.sequence ?? index + 1)
+      const id = String(action.id || `${parent.id}-A${String(sequence).padStart(3, '0')}`)
+      const fields = { ...readSegmentDescriptions(action), ...readSegmentMeta(action) }
+      const rawKeyFrames = [action.keyframes, action.key_frames, action.keyFrames].find(Array.isArray)
+      backendActionFields.set(id, fields)
+      if (rawKeyFrames) backendKeyFrameFields.add(id)
+      const labelId = action.label_id == null ? undefined : String(action.label_id)
+      const label = labels.find((item) => item.id === labelId)
+      return {
+        id, sequence, parentId: parent.id, type: noAction ? 'no_action' : 'action',
+        startFrame: action.start_frame == null ? msToFrame(action.start_ms, frameRate) : Number(action.start_frame),
+        endFrame: action.end_frame == null ? msToFrame(action.end_ms, frameRate) : Number(action.end_frame),
+        labelId, labelCode: String(action.label_code || ''), labelName: label?.name,
+        color: noAction ? '#64748B' : label?.color || '#16A34A',
+        descriptionZh: noAction ? '未执行有效动作' : '', descriptionEn: noAction ? 'No valid action is performed.' : '',
+        ...fields,
+        systemCode: noAction ? 'NO_ACTION' : undefined, descriptionSource: noAction ? 'system' : 'user',
+        modelDescriptionRequired: noAction ? false : undefined,
+        ...normalizeOperationObjectRefs(action), keyFrames: (rawKeyFrames ?? []).map(normalizeKeyFrame),
+      }
     })
   })
-  const backendKeyFrameFields = new Set<string>()
-  const actions = rawGoals.flatMap((goal, goalIndex) => { const parent = goals[goalIndex]; return (Array.isArray(goal.actions) ? goal.actions as Array<Record<string, unknown>> : []).map((action, index) => { const noAction = action.segment_type === 'no_action' || action.system_code === 'NO_ACTION'; const sequence = Number(action.sequence ?? index + 1); const actionKey = `${parent.id}:${sequence}`; const hasKeyFrames = Array.isArray(action.keyframes) || Array.isArray(action.key_frames) || Array.isArray(action.keyFrames); if (hasKeyFrames) backendKeyFrameFields.add(actionKey); const rawKeyFrames = Array.isArray(action.keyframes) ? action.keyframes : Array.isArray(action.key_frames) ? action.key_frames : Array.isArray(action.keyFrames) ? action.keyFrames : []; return ({ id: String(action.id || `${parent.id}-A${String(sequence).padStart(3, '0')}`), sequence, parentId: parent.id, type: noAction ? 'no_action' as const : 'action' as const, startFrame: action.start_frame == null ? msToFrame(action.start_ms, frameRate) : Number(action.start_frame), endFrame: action.end_frame == null ? msToFrame(action.end_ms, frameRate) : Number(action.end_frame), labelId: action.label_id == null ? undefined : String(action.label_id), labelCode: String(action.label_code || ''), labelName: labels.find((label) => label.id === String(action.label_id))?.name, color: noAction ? '#64748B' : labels.find((label) => label.id === String(action.label_id))?.color || '#16A34A', descriptionZh: noAction ? '未执行有效动作' : '', descriptionEn: noAction ? 'No valid action is performed.' : '', ...readSegmentDescriptions(action), ...readSegmentMeta(action), systemCode: noAction ? 'NO_ACTION' as const : undefined, descriptionSource: noAction ? 'system' as const : 'user' as const, modelDescriptionRequired: noAction ? false : undefined, ...normalizeOperationObjectRefs(action), keyFrames: (rawKeyFrames as Array<Record<string, unknown>>).map(normalizeKeyFrame) }) }) })
   const node = wireNode(selectedVideo.current_node || task.current_node)
   const videoUri = String(selectedVideo.url || task.video_url || task.video_uri || '')
   const status = String(selectedVideo.status || task.status || '')
   const preservedWithBackendIdentity = preserved ? (() => {
     const goalIdByOldId = new Map<string, string>()
-    const mergedGoals = preserved.goals.map((goal) => { const backend = goals.find((item) => item.sequence === goal.sequence); if (backend) goalIdByOldId.set(goal.id, backend.id); return backend ? { ...goal, ...backendSegmentFieldsById.get(backend.id), id: backend.id } : goal })
+    const mergedGoals = preserved.goals.map((goal) => {
+      const snapshot = { ...readSegmentDescriptions({ ...goal }), ...goal }
+      const backend = findBackendSegment(goal, goals)
+      if (!backend) return snapshot
+      goalIdByOldId.set(goal.id, backend.id)
+      return { ...snapshot, ...backendGoalFields.get(backend.id), id: backend.id }
+    })
     const mergedActions = preserved.actions.map((action) => {
       const parentId = goalIdByOldId.get(action.parentId || '') || action.parentId
-      const backend = actions.find((item) => item.parentId === parentId && item.sequence === action.sequence)
-      const hasBackendKeyFrames = backend && backendKeyFrameFields.has(`${backend.parentId}:${backend.sequence}`)
-      return backend ? { ...action, ...backendSegmentFieldsById.get(backend.id), id: backend.id, parentId, operationObjectIds: backend.operationObjectIds, operationObjectNames: backend.operationObjectNames, keyFrames: hasBackendKeyFrames ? backend.keyFrames : action.keyFrames } : { ...action, parentId }
+      const snapshot = { ...readSegmentDescriptions({ ...action }), ...action, parentId }
+      const backend = findBackendSegment(action, actions.filter((item) => item.parentId === parentId))
+      if (!backend) return snapshot
+      return {
+        ...snapshot, ...backendActionFields.get(backend.id), id: backend.id,
+        operationObjectIds: backend.operationObjectIds, operationObjectNames: backend.operationObjectNames,
+        keyFrames: backendKeyFrameFields.has(backend.id) ? backend.keyFrames : action.keyFrames,
+      }
     })
     return { ...preserved, goals: mergedGoals, actions: mergedActions, invalidRanges: backendInvalidRanges ?? preserved.invalidRanges }
   })() : undefined
