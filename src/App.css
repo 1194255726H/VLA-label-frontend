@@ -875,7 +875,9 @@
 .date-range-trigger { height: 34px; }
 .date-range-trigger>span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .date-range-trigger>svg { flex: none; }
-.date-range-popup { left: 0; right: auto; width: 320px; }
+.date-range-popup { position: fixed; display: flex; visibility: hidden; top: 0; right: auto; left: 0; width: 320px; max-width: calc(100vw - 16px); flex-direction: column; overflow: hidden; }
+.date-range-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.date-range-popup .delivery-calendar-footer { flex: none; }
 .date-range-inputs { display: flex; gap: 8px; margin-bottom: 12px; }
 .management-filters .date-range-inputs>label { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 5px; padding: 5px; border: 1px solid #d6e0ec; border-radius: 4px; color: #71839a; font-size: 11px; }
 .management-filters .date-range-inputs>label.active { border-color: #72a5f2; }
