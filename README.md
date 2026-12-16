@@ -71,7 +71,7 @@ npm run build:real
 - 勾选数据后显示批量操作栏，支持跨页选择。批量分配、释放先加载所选数据的最新状态，显示不符合条件的跳过数量。分配按节点选择对应的可分配人员；提交自动拆成不超过 200 条的批次，逐条统计成功、失败，不把 HTTP 200 当成全量成功。单条释放使用单条接口，支持处理人本人、管理员、项目经理或数据集负责人。单条和批量释放均支持待处理和处理中的已分配人工任务。释放会删除未提交的人工草稿，并将数据放回当前节点的待分配池。
 - 项目、数据集创建时默认开启 AI 预处理和 AI 描述。编辑时用 AI 开关 GET 接口回填自身开关，通用保存接口传 `pre_annotation_enabled` / `model_description_enabled`；关闭描述时描述节点置灰。关闭时先确认，取消保留编辑表单。由于文档未提供范围加急数量查询，当前对所有“开启→关闭”操作确认，不猜测是否存在加急任务。
 - AI 功能生效状态由全局、生产项目和数据集三层开关共同决定。加急开关由生产项目和数据集两层设置共同决定，数据集的生效值由 `effective_*_urgent_enabled` 返回。
-- 视频列表中的“批量加急”和“批量取消加急”直接处理勾选的数据，分别调用 `/videos/ai-urgent` 和 `/videos/ai-urgent/cancel`。请求同时包含两个 AI 环节，按最多 200 条分批提交，由接口判断任务资格并返回各环节计数。视频名称前根据 `pre_annotation_urgent_at` / `model_description_urgent_at` 显示加急标签。
+- 视频列表中的“批量加急”和“批量取消加急”弹窗支持勾选 AI 预处理、AI 描述。确认后分别调用 `/videos/ai-urgent` 和 `/videos/ai-urgent/cancel`，仅提交勾选的 AI 环节，按最多 200 条分批，由接口判断任务资格并返回各环节计数。视频名称前根据 `pre_annotation_urgent_at` / `model_description_urgent_at` 显示加急标签。
 - 网络或整批错误时停止后续批次，刷新已提交数据并展示结果，避免盲目重试。批量返回的节点不一致等逐条错误保留明细。
 - 生产项目和数据集的“更多操作 → 加急”提供 AI 预处理、AI 描述两个可独立勾选的选项。打开弹窗时从详情接口读取自身开关，保存由对应的 `PATCH /ai-urgent-switches` 响应确认。两级列表在 `has_urgent_pre_annotation`、`has_urgent_model_description`、`pre_annotation_urgent_enabled`、`model_description_urgent_enabled` 任一为 `true` 时，在名称前显示加急标签。
 - AI 预处理跳过已接入最新协议：单条 `POST /api/projects/{pid}/videos/{vid}/pre-annotation/skip`，批量 `POST /api/projects/{pid}/pre-annotation/skip`。运行中也可跳过，提示会尝试取消外部任务，不生成 AI 草稿，随后进入人工标注。可填写最多 500 字原因，批量按不超过 200 条拆分，按 `items[].ok` 逐条统计。

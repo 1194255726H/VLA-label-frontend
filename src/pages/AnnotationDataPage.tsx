@@ -1,4 +1,5 @@
 import { VideoBatchModal, type VideoBatchAction } from '../components/VideoBatchModal'
+import { VideoBatchUrgentModal } from '../components/VideoBatchUrgentModal'
 import { AiUrgencyBadge } from '../components/AiUrgencyBadge'
 import { VideoAssignModal } from '../components/VideoAssignModal'
 import { CollapsibleFilterForm } from '../components/CollapsibleFilterForm'
@@ -16,7 +17,7 @@ import { VideoInvalidationBadge } from '../components/VideoInvalidationBadge'
 import { SearchableMultiSelect } from '../components/SearchableMultiSelect'
 import { ProjectVideoActions } from '../components/ProjectVideoActions'
 import { annotationDataApi } from '../services/annotationDataApi'
-import { aiFeatures, aiLabels, aiManagementApi, batchChunks } from '../services/aiManagementApi'
+import { aiLabels, aiManagementApi, batchChunks, type AiFeature } from '../services/aiManagementApi'
 import { collectProjectVideos } from '../services/projectVideoQuery'
 import { projectApi, teamApi } from '../services/managementApi'
 import { productApi } from '../services/productApi'
@@ -69,6 +70,7 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
   const scanCache = useRef<{ key: string; items: VideoListItem[] } | undefined>(undefined)
   const [selectedVideos, setSelectedVideos] = useState<{ projectId: string; ids: Set<string> }>({ projectId, ids: new Set() })
   const [exporting, setExporting] = useState(false)
+  const [urgentSelection, setUrgentSelection] = useState<{ cancel: boolean; ids: string[] }>()
   const [urgentAction, setUrgentAction] = useState<'mark' | 'cancel'>()
   const urgentBusy = useRef(false)
   const [manualSyncOpen, setManualSyncOpen] = useState(false)
@@ -170,19 +172,20 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
     if (input.updatedStart && input.updatedEnd && input.updatedStart > input.updatedEnd) return setToast('更新时间开始日期不能晚于结束日期')
     setPage(1); setFilters(filtersForTab({ ...input, name: input.name.trim() }, stageTab))
   }
-  async function changeUrgency(cancel: boolean) {
-    if (!canManage || !selectedIds.size || tableLoading || urgentBusy.current) return
+  async function changeUrgency({ cancel, ids }: { cancel: boolean; ids: string[] }, features: AiFeature[]) {
+    if (!canManage || !ids.length || !features.length || urgentBusy.current) return
     urgentBusy.current = true
+    setUrgentSelection(undefined)
     setUrgentAction(cancel ? 'cancel' : 'mark')
     setToast('')
-    const batches = batchChunks([...selectedIds])
-    const totals = aiFeatures.map((feature) => ({ feature, changed: 0, unchanged: 0, skipped: 0 }))
+    const batches = batchChunks(ids)
+    const totals = features.map((feature) => ({ feature, changed: 0, unchanged: 0, skipped: 0 }))
     const action = cancel ? '取消加急' : '加急'
     let confirmed = 0
     let error = ''
     try {
       for (const ids of batches) {
-        const result = await aiManagementApi.urgent(projectId, ids, cancel)
+        const result = await aiManagementApi.urgent(projectId, ids, cancel, features)
         const counts = totals.map(({ feature }) => {
           const item = result?.[feature]
           if (!item) throw new Error(`接口未返回${aiLabels[feature]}的处理结果`)
@@ -253,8 +256,8 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
     {canManage && selectedIds.size > 0 && <div className="video-batch-toolbar">
       <span>已选择 {selectedIds.size} 条数据</span>
       {(['assign', 'release', 'skip'] as const).map((action) => <button type="button" className="secondary-button compact" key={action} disabled={tableLoading || Boolean(urgentAction)} onClick={() => setBatchAction({ action, ids: [...selectedIds] })}>{{ assign: '批量分配', release: '批量释放', skip: '批量跳过' }[action]}</button>)}
-      <button type="button" className="secondary-button compact" disabled={tableLoading || Boolean(urgentAction)} onClick={() => void changeUrgency(false)}>{urgentAction === 'mark' ? '正在加急…' : '批量加急'}</button>
-      <button type="button" className="secondary-button compact" disabled={tableLoading || Boolean(urgentAction)} onClick={() => void changeUrgency(true)}>{urgentAction === 'cancel' ? '正在取消加急…' : '批量取消加急'}</button>
+      <button type="button" className="secondary-button compact" disabled={tableLoading || Boolean(urgentAction)} onClick={() => setUrgentSelection({ cancel: false, ids: [...selectedIds] })}>{urgentAction === 'mark' ? '正在加急…' : '批量加急'}</button>
+      <button type="button" className="secondary-button compact" disabled={tableLoading || Boolean(urgentAction)} onClick={() => setUrgentSelection({ cancel: true, ids: [...selectedIds] })}>{urgentAction === 'cancel' ? '正在取消加急…' : '批量取消加急'}</button>
     </div>}
     <CollapsibleFilterForm onSubmit={(event) => { event.preventDefault(); search() }} onReset={() => { setInput(emptyVideoFilters()); setFilters(emptyVideoFilters()); setPage(1) }}>
       <label><span>数据名称</span><div className="filter-control"><Search size={16} /><input value={input.name} onChange={(event) => patch({ name: event.target.value })} placeholder="请输入数据名称或 ID" /></div></label>
@@ -277,6 +280,7 @@ function ProjectVideoData({ session, projectId }: { session: SessionResponse; pr
     </tbody></table></div>
     <footer className="management-footer"><span>共 {total} 条{selectedIds.size > 0 && <> · 已选 {selectedIds.size} 条（含其他页）<button className="clear-video-selection" type="button" disabled={exporting} onClick={() => { rowSelection.reset(); setSelectedVideos({ projectId, ids: new Set() }) }}>清空选择</button></>}</span><PaginationJump page={page} pages={pages} disabled={tableLoading} onChange={setPage} pageSize={pageSize} pageSizeOptions={[10, 20, 50, 100, 1000]} onPageSizeChange={(size) => { setPageSize(size); setPage(1) }} /></footer>
   </section></section>
+    {urgentSelection && <VideoBatchUrgentModal cancel={urgentSelection.cancel} count={urgentSelection.ids.length} onClose={() => setUrgentSelection(undefined)} onConfirm={(features) => void changeUrgency(urgentSelection, features)} />}
     {batchAction && <VideoBatchModal key={`${batchAction.action}:${batchAction.ids.join(',')}`} projectId={projectId} action={batchAction.action} ids={batchAction.ids} single={batchAction.single} onClose={() => setBatchAction(undefined)} onChanged={(message, ids) => { loadVideos(); toggleSelection(ids, false); setToast(message) }} />}
     {assignVideo && <VideoAssignModal key={assignVideo.id} projectId={projectId} video={assignVideo} onStale={(message) => { setAssignVideo(undefined); loadVideos(); setToast(message) }} onClose={() => setAssignVideo(undefined)} onAssigned={() => { setAssignVideo(undefined); loadVideos(); setToast('分配成功') }} />}
     {manualSyncOpen && <ManualFleetSyncModal key={projectId} projectId={projectId} projectName={project?.name || '数据集'} supplierName={project?.supplier?.name} onClose={() => setManualSyncOpen(false)} onSynced={(message) => { setManualSyncOpen(false); refreshData(); setToast(message) }} />}

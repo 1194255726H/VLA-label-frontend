@@ -109,7 +109,8 @@ export const aiManagementApi = {
     }
     return confirmed
   },
-  async urgent(projectId: string, ids: string[], cancel: boolean, features: readonly AiFeature[] = aiFeatures): Promise<UrgentResult> {
+  async urgent(projectId: string, ids: string[], cancel: boolean, features: readonly AiFeature[]): Promise<UrgentResult> {
+    if (!features.length) throw new Error('请至少选择一个 AI 环节')
     if (!ids.length || ids.length > 200) throw new Error('每批加急数量应为 1 到 200 条')
     if (!positiveId(projectId) || ids.some((id) => !positiveId(id))) throw new Error('数据集或视频 ID 无效')
     if (runtimeConfig.apiMode === 'mock') throw new Error('加急操作请使用真实接口模式测试')
