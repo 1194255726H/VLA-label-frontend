@@ -32,10 +32,14 @@ export function releasable(video: VideoListItem) {
     && (video.videoStatus === 'pending' || video.videoStatus === 'in_progress')
     && Object.hasOwn(nodeLabels, video.currentNode)
 }
+export function isPreAnnotationRunning(video: VideoListItem) {
+  return video.stage === 'pre_annotation' && (video.stageStatus === 'running' || video.preAnnotationStatus === 'running')
+}
 export function preAnnotationAction(video: VideoListItem): 'skip' | 'advance' | undefined {
-  if (video.stage !== 'pre_annotation') return undefined
-  if (video.stageStatus === 'failed' || video.stageStatus === 'cancelled') return 'advance'
-  if (['queued', 'running', 'retrying'].includes(video.stageStatus || '')) return 'skip'
+  if (video.stage !== 'pre_annotation' || isPreAnnotationRunning(video)) return undefined
+  const status = video.stageStatus ?? video.preAnnotationStatus
+  if (status === 'failed' || status === 'cancelled') return 'advance'
+  if (status === 'queued' || status === 'retrying') return 'skip'
   return undefined
 }
 export interface PreAnnotationSkipItem { video_id: number; ok: boolean; code?: string; message?: string; stage?: string; stage_status?: string }
