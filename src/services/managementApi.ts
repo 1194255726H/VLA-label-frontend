@@ -94,6 +94,8 @@ function normalizeProject(item: Record<string, unknown>): ManagedProject {
   const owner = record(item.owner)
   const workConfig = record(item.work_config || item.workConfig)
   // The list exposes these fields at the top level, while details include them in work_config.
+  const preAnnotation = item.pre_annotation_enabled ?? workConfig.pre_annotation_enabled
+  const modelDescription = item.model_description_enabled ?? workConfig.model_description_enabled
   const preAnnotationUrgent = item.pre_annotation_urgent_enabled ?? workConfig.pre_annotation_urgent_enabled
   const modelDescriptionUrgent = item.model_description_urgent_enabled ?? workConfig.model_description_urgent_enabled
   const effectivePreAnnotation = item.effective_pre_annotation_enabled ?? workConfig.effective_pre_annotation_enabled
@@ -108,7 +110,8 @@ function normalizeProject(item: Record<string, unknown>): ManagedProject {
   const annotationGuideline = normalizeAnnotationGuideline(item.annotation_guideline ?? item.annotationGuideline ?? workConfig.annotation_guideline)
   return {
     ...productReference(item),
-    preAnnotationEnabled: (item.pre_annotation_enabled ?? workConfig.pre_annotation_enabled) !== false, modelDescriptionEnabled: (item.model_description_enabled ?? workConfig.model_description_enabled) !== false,
+    preAnnotationEnabled: typeof preAnnotation === 'boolean' ? preAnnotation : undefined,
+    modelDescriptionEnabled: typeof modelDescription === 'boolean' ? modelDescription : undefined,
     effectivePreAnnotationEnabled: typeof effectivePreAnnotation === 'boolean' ? effectivePreAnnotation : undefined,
     effectiveModelDescriptionEnabled: typeof effectiveModelDescription === 'boolean' ? effectiveModelDescription : undefined,
     preAnnotationUrgentEnabled: typeof preAnnotationUrgent === 'boolean' ? preAnnotationUrgent : urgentDefault,

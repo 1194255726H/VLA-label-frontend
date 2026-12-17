@@ -13,7 +13,8 @@ export function normalizeProduct(value: unknown): Product {
   const data = record(value)
   const owner = record(data.owner)
   return {
-    preAnnotationEnabled: data.pre_annotation_enabled !== false, modelDescriptionEnabled: data.model_description_enabled !== false,
+    preAnnotationEnabled: typeof data.pre_annotation_enabled === 'boolean' ? data.pre_annotation_enabled : undefined,
+    modelDescriptionEnabled: typeof data.model_description_enabled === 'boolean' ? data.model_description_enabled : undefined,
     preAnnotationUrgentEnabled: typeof data.pre_annotation_urgent_enabled === 'boolean' ? data.pre_annotation_urgent_enabled : undefined,
     modelDescriptionUrgentEnabled: typeof data.model_description_urgent_enabled === 'boolean' ? data.model_description_urgent_enabled : undefined,
     hasUrgentPreAnnotation: data.has_urgent_pre_annotation === true, hasUrgentModelDescription: data.has_urgent_model_description === true,
