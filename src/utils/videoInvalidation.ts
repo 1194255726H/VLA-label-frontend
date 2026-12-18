@@ -9,9 +9,12 @@ export function taskNodeFromApi(value: unknown): TaskNode | undefined {
 
 export function normalizeVideoInvalidation(raw: Record<string, unknown>): Pick<VideoListItem, 'invalidatedAt' | 'invalidatedNode' | 'workType'> {
   const invalidatedAt = raw.invalidated_at == null ? null : String(raw.invalidated_at)
+  const workType = raw.work_type
   return {
     invalidatedAt, invalidatedNode: taskNodeFromApi(raw.invalidated_node),
-    workType: invalidatedAt !== null || raw.work_type === 'invalidated' ? 'invalidated' : raw.work_type === 'returned' ? 'returned' : 'normal',
+    workType: workType === 'returned' || workType === 'normal' || workType === 'invalidated'
+      ? workType
+      : invalidatedAt ? 'invalidated' : 'normal',
   }
 }
 

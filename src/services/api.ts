@@ -297,6 +297,7 @@ function mockVideo(task: WorkbenchTask, index: number): VideoListItem {
     project_name: mockProjects[0].name,
     current_node: task.node,
     current_assignee_id: mockUser.id,
+    work_type: task.workType,
     video_status: task.status === 'processing' ? 'in_progress' : task.status === 'pending' ? 'assigned' : task.status,
     video_index: 0,
     video_id: task.dataId,
