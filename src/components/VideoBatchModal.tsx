@@ -4,7 +4,7 @@ import { Modal } from './Modal'
 import { SearchableSelect } from './SearchableSelect'
 import { annotationDataApi, type NodeMembers } from '../services/annotationDataApi'
 import { collectProjectVideos } from '../services/projectVideoQuery'
-import { aiManagementApi, assignable, releasable, batchChunks, isPreAnnotationRunning, preAnnotationAction } from '../services/aiManagementApi'
+import { aiManagementApi, assignable, releasable, batchChunks, canSkipModelDescription, isAiStageRunning, preAnnotationAction } from '../services/aiManagementApi'
 import { nodeLabels } from '../utils/node'
 export type VideoBatchAction = 'assign' | 'release' | 'skip'
 export function VideoBatchModal({ projectId, ids, action, single = false, onClose, onChanged }: { projectId: string; ids: string[]; action: VideoBatchAction; single?: boolean; onClose: () => void; onChanged: (message: string, ids: string[]) => void }) {
@@ -26,13 +26,19 @@ export function VideoBatchModal({ projectId, ids, action, single = false, onClos
     }).catch((failure) => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : '加载失败') })
     return () => controller.abort()
   }, [projectId, ids, action, reload])
-  const eligible = data?.videos.filter(action === 'assign' ? assignable : action === 'release' ? releasable : (video) => Boolean(preAnnotationAction(video))) || []
+  const batchSkip = action === 'skip' && !single
+  const eligible = data?.videos.filter((video) => {
+    if (action === 'assign') return assignable(video)
+    if (action === 'release') return releasable(video)
+    return Boolean(preAnnotationAction(video)) || (batchSkip && canSkipModelDescription(video))
+  }) || []
   const skipped = ids.length - eligible.length
-  const skipping = action === 'skip' ? eligible.filter((video) => preAnnotationAction(video) === 'skip') : []
+  const preAnnotations = batchSkip ? eligible.filter((video) => preAnnotationAction(video) === 'skip') : []
   const advancing = action === 'skip' ? eligible.filter((video) => preAnnotationAction(video) === 'advance') : []
-  const runningCount = action === 'skip' && data ? data.videos.filter(isPreAnnotationRunning).length : 0
-  const descriptionCount = action === 'skip' && data ? data.videos.filter((video) => video.stage === 'model_description').length : 0
-  const otherExcluded = skipped - runningCount - descriptionCount
+  const runningCount = action === 'skip' && data ? data.videos.filter(isAiStageRunning).length : 0
+  const descriptions = batchSkip ? eligible.filter((video) => video.stage === 'model_description') : []
+  const skipCount = preAnnotations.length + descriptions.length
+  const otherExcluded = skipped - runningCount
   const singleAdvance = action === 'skip' && single && advancing.length === 1
   const groups = (Object.keys(nodeLabels) as TaskNode[]).map((node) => ({ node, videos: eligible.filter((video) => video.currentNode === node) })).filter((group) => group.videos.length)
   const assignments = action === 'assign' ? groups.flatMap(({ node, videos }) => {
@@ -67,21 +73,28 @@ export function VideoBatchModal({ projectId, ids, action, single = false, onClos
         }
         lines.unshift(`已${action === 'assign' ? '分配' : '释放'} ${success} 条，跳过 ${skippedCount} 条`)
       } else if (action === 'skip') {
-        let failed = 0
-        const failures: string[] = []
         if (single) {
           const video = eligible[0]
           if (preAnnotationAction(video) === 'advance') await aiManagementApi.advancePreAnnotation(projectId, video.id, reason)
           else await aiManagementApi.skipPreAnnotation(projectId, video.id, reason)
           succeeded.add(video.id); setProgress(1)
         } else {
-          for (const chunk of batchChunks(skipping)) {
-            const response = await aiManagementApi.skipPreAnnotations(projectId, chunk.map((video) => video.id))
-            for (const item of response.items) {
-              if (item.ok === true) succeeded.add(String(item.video_id))
-              else { failed++; failures.push(`数据 #${item.video_id}：${item.message || item.code || '跳过失败'}`) }
+          const stages = [
+            { videos: preAnnotations, submitBatch: aiManagementApi.skipPreAnnotations },
+            { videos: descriptions, submitBatch: aiManagementApi.skipModelDescriptions },
+          ]
+          for (const { videos, submitBatch } of stages) {
+            for (const chunk of batchChunks(videos)) {
+              const batchIds = chunk.map((video) => video.id)
+              const response = await submitBatch(projectId, batchIds)
+              const results = new Map(response.items.map((item) => [String(item.video_id), item]))
+              for (const id of batchIds) {
+                const item = results.get(id)
+                if (item?.ok === true) succeeded.add(id)
+                else lines.push(`数据 #${id}：${item?.message || item?.code || '接口未确认跳过成功'}`)
+              }
+              setProgress((value) => value + chunk.length)
             }
-            setProgress((value) => value + chunk.length)
           }
           // There is no batch advance endpoint. Preserve failed records via single advance calls.
           for (const video of advancing) {
@@ -89,12 +102,12 @@ export function VideoBatchModal({ projectId, ids, action, single = false, onClos
             catch (failure) {
               const status = (failure as { status?: number }).status
               if (status !== 400 && status !== 404 && status !== 409) throw failure
-              failed++; failures.push(`数据 #${video.id}：${failure instanceof Error ? failure.message : '放行失败'}`)
+              lines.push(`数据 #${video.id}：${failure instanceof Error ? failure.message : '放行失败'}`)
             }
             setProgress((value) => value + 1)
           }
         }
-        lines.push(single ? singleAdvance ? '放行成功' : '跳过成功' : `已跳过或放行 ${succeeded.size} 条，失败 ${failed} 条，未提交 ${skipped} 条`, ...failures)
+        lines.unshift(single ? singleAdvance ? '放行成功' : '跳过成功' : `已跳过或放行 ${succeeded.size} 条，失败 ${eligible.length - succeeded.size} 条，未提交 ${skipped} 条`)
       }
       setResult(lines)
       onChanged(single && !lines.some((line) => line.includes('跳过 1')) ? action === 'release' ? '释放成功' : action === 'skip' ? lines[0] : '分配成功' : lines[0], [...succeeded])
@@ -102,14 +115,16 @@ export function VideoBatchModal({ projectId, ids, action, single = false, onClos
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : '操作失败'
       setError(`${message}。已停止后续请求，请刷新核对已提交数据后重新选择。`)
-      setResult(lines.length ? lines : [`已确认成功 ${succeeded.size} 条，本次执行未全部完成`])
+      setResult([`已确认成功 ${succeeded.size} 条，本次执行未全部完成`, ...lines])
       onChanged('操作未全部完成，请查看弹窗详情', [...succeeded])
     } finally { busyRef.current = false; setBusy(false) }
   }
-  const title = action === 'assign' ? '批量指定处理人' : action === 'release' ? single ? '确认释放' : '批量释放' : single ? singleAdvance ? '确认失败放行' : '确认跳过 AI 预处理' : '确认批量跳过 AI 预处理'
-  const skipLabel = advancing.length && !skipping.length ? '确认放行' : single ? '确认跳过' : '跳过 AI 预处理'
+  const title = action === 'assign' ? '批量指定处理人' : action === 'release' ? single ? '确认释放' : '批量释放' : single ? singleAdvance ? '确认失败放行' : '确认跳过 AI 预处理' : '确认批量跳过'
+  const skipLabel = advancing.length && !skipCount ? '确认放行' : single ? '确认跳过' : '跳过'
   return <Modal title={title} onClose={() => { if (!busyRef.current) onClose() }} footer={<><button className="secondary-button" type="button" disabled={busy} onClick={onClose}>{result.length ? '关闭' : '取消'}</button>{!result.length && <button className="primary-button" type="button" disabled={!ready} onClick={() => void submit()}>{busy ? '提交中…' : action === 'assign' ? '分配' : action === 'release' ? '释放' : skipLabel}</button>}</>}>
-    <div className="video-batch-form"><p>已选择 {ids.length} 条数据</p>{!data && !error && <p>正在加载所选数据…</p>}
+    <div className="video-batch-form">
+    {!batchSkip && <p>已选择 {ids.length} 条数据</p>}
+    {!data && !error && <p>正在加载所选数据…</p>}
     {error && <p className="inline-error" role="alert">{error}{!data && <button type="button" onClick={() => { setError(''); setReload((value) => value + 1) }}>重新加载</button>}</p>}
     {data && (action === 'assign' || action === 'release') && <>
       {skipped > 0 && <p>已跳过 {skipped} 条不符合{action === 'assign' ? '分配' : '释放'}条件的数据。</p>}
@@ -138,12 +153,13 @@ export function VideoBatchModal({ projectId, ids, action, single = false, onClos
     })}
     {action === 'skip' && data && !result.length && <>
       {single && eligible.length > 0 && <p>确认{singleAdvance ? '放行' : '跳过 AI 预处理'}“{eligible[0].filename}”？</p>}
-      {!single && <p>{skipping.length > 0
-        ? `确认跳过${skipping.length === ids.length ? '这' : '其中'} ${skipping.length} 条数据？跳过后将进入下一阶段。`
-        : '可跳过 0 条。'}</p>}
-      {runningCount > 0 && <p>{eligible.length > 0 && '另有 '}{runningCount} 条正在执行，无法跳过。</p>}
-      {descriptionCount > 0 && <p>{descriptionCount} 条数据处于 AI 描述阶段，暂不支持跳过。</p>}
-      {otherExcluded > 0 && <p>{otherExcluded} 条数据不符合 AI 预处理跳过条件，无法提交。</p>}
+      {batchSkip && <>
+        <p>已选择 {ids.length} 条数据，可跳过 {skipCount} 条。</p>
+        {preAnnotations.length > 0 && <p>AI 预处理：{preAnnotations.length} 条</p>}
+        {descriptions.length > 0 && <p>AI 描述：{descriptions.length} 条</p>}
+      </>}
+      {runningCount > 0 && <p>{skipCount > 0 && '另外 '}{runningCount} 条正在执行，无法跳过。</p>}
+      {otherExcluded > 0 && <p>{otherExcluded} 条数据不符合跳过条件，无法提交。</p>}
       {advancing.length > 0 && <p>{advancing.length} 条失败或已取消的任务将放行，保留原失败记录。</p>}
       {single && eligible.length > 0 && <p>确认后进入人工标注，不生成 AI 草稿。</p>}
       {single && eligible.length > 0 && <label><span>{singleAdvance ? '放行' : '跳过'}原因（选填）</span><textarea aria-label="跳过或放行原因" value={reason} maxLength={500} disabled={busy} placeholder="最多 500 字" onChange={(event) => setReason(event.target.value)} /></label>}

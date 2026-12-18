@@ -32,21 +32,35 @@ export function releasable(video: VideoListItem) {
     && (video.videoStatus === 'pending' || video.videoStatus === 'in_progress')
     && Object.hasOwn(nodeLabels, video.currentNode)
 }
-export function isPreAnnotationRunning(video: VideoListItem) {
-  return video.stage === 'pre_annotation' && (video.stageStatus === 'running' || video.preAnnotationStatus === 'running')
+export function isAiStageRunning(video: VideoListItem) {
+  if (video.stage !== 'pre_annotation' && video.stage !== 'model_description') return false
+  const status = video.stage === 'pre_annotation' ? video.preAnnotationStatus : video.modelDescriptionStatus
+  return video.stageStatus === 'running' || status === 'running'
 }
 export function preAnnotationAction(video: VideoListItem): 'skip' | 'advance' | undefined {
-  if (video.stage !== 'pre_annotation' || isPreAnnotationRunning(video)) return undefined
+  if (video.stage !== 'pre_annotation' || isAiStageRunning(video)) return undefined
   const status = video.stageStatus ?? video.preAnnotationStatus
   if (status === 'failed' || status === 'cancelled') return 'advance'
   if (status === 'queued' || status === 'retrying') return 'skip'
   return undefined
 }
-export interface PreAnnotationSkipItem { video_id: number; ok: boolean; code?: string; message?: string; stage?: string; stage_status?: string }
+export function canSkipModelDescription(video: VideoListItem) {
+  if (video.stage !== 'model_description' || isAiStageRunning(video)) return false
+  const status = video.stageStatus ?? video.modelDescriptionStatus
+  return status === 'queued' || status === 'retrying' || status === 'failed'
+}
+interface AiSkipItem { video_id: number; ok: boolean; code?: string; message?: string; stage?: string; stage_status?: string }
 function positiveId(value: string) { return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0 }
 function skipBody(reason: string) {
   if (reason.length > 500) throw new Error('原因不能超过 500 字')
   return reason.trim() ? { reason: reason.trim() } : {}
+}
+async function skipAiBatch(projectId: string, stage: 'pre-annotation' | 'model-description', ids: string[], reason = '') {
+  if (!positiveId(projectId) || ids.some((id) => !positiveId(id))) throw new Error('数据集或视频 ID 无效')
+  if (!ids.length || ids.length > 200) throw new Error('每批跳过数量应为 1 到 200 条')
+  if (runtimeConfig.apiMode === 'mock') throw new Error('批量跳过请使用真实接口模式测试')
+  const body = { ...skipBody(reason), video_ids: ids.map(Number) }
+  return request<{ items: AiSkipItem[] }>(`/api/projects/${encodeURIComponent(projectId)}/${stage}/skip`, { method: 'POST', body: JSON.stringify(body) })
 }
 export const batchChunks = <T,>(items: T[]) => Array.from({ length: Math.ceil(items.length / 200) }, (_, index) => items.slice(index * 200, (index + 1) * 200))
 const scopePath = (scope: AiScope) => `/api/${scope.kind}/${encodeURIComponent(scope.id)}`
@@ -63,12 +77,11 @@ export const aiManagementApi = {
     if (runtimeConfig.apiMode === 'mock') throw new Error('预标注失败放行请使用真实接口模式测试')
     await request(`/api/projects/${encodeURIComponent(projectId)}/videos/${encodeURIComponent(videoId)}/pre-annotation/advance`, { method: 'POST', body: JSON.stringify(body) })
   },
-  async skipPreAnnotations(projectId: string, ids: string[], reason = ''): Promise<{ items: PreAnnotationSkipItem[] }> {
-    if (!positiveId(projectId) || ids.some((id) => !positiveId(id))) throw new Error('数据集或视频 ID 无效')
-    if (!ids.length || ids.length > 200) throw new Error('每批跳过数量应为 1 到 200 条')
-    const body = { ...skipBody(reason), video_ids: ids.map(Number) }
-    if (runtimeConfig.apiMode === 'mock') throw new Error('批量跳过 AI 预处理请使用真实接口模式测试')
-    return request(`/api/projects/${encodeURIComponent(projectId)}/pre-annotation/skip`, { method: 'POST', body: JSON.stringify(body) })
+  skipPreAnnotations(projectId: string, ids: string[], reason = '') {
+    return skipAiBatch(projectId, 'pre-annotation', ids, reason)
+  },
+  skipModelDescriptions(projectId: string, ids: string[]) {
+    return skipAiBatch(projectId, 'model-description', ids)
   },
   async switches(scope: AiScope, signal?: AbortSignal): Promise<AiSwitches> {
     if (runtimeConfig.apiMode === 'mock') {

@@ -80,7 +80,7 @@ export function ProjectVideoActions({ video, tab, projectId, accountId, canManag
     {canRelease && <button type="button" disabled={busy || !releaseEnabled} title={releaseEnabled ? '解除分配，返回待分配池' : '当前任务不满足释放条件'} onClick={onRelease}>释放</button>}
     {canManage && assignable(video) && <button type="button" disabled={busy} onClick={onAssign}>分配</button>}
     {canManage && preAnnotationAction(video) && <button type="button" disabled={busy} onClick={onSkip}>跳过 AI 预处理</button>}
-    {canManage && video.stage === 'model_description' && video.stageStatus !== 'running' && <button type="button" disabled title="AI 描述暂无单条或批量跳过接口">跳过 AI 描述</button>}
+    {canManage && video.stage === 'model_description' && video.stageStatus !== 'running' && <button type="button" disabled title="请勾选视频后使用批量跳过">跳过 AI 描述</button>}
     {canRetry && <button type="button" disabled={busy || !video.preAnnotationJobId} title={!video.preAnnotationJobId ? '接口未返回预标注任务 ID' : undefined} onClick={() => void perform('retry')}>{busy ? '处理中…' : '重试 AI 预处理'}</button>}
     {canManage && video.stage === 'model_description' && failed && <><button type="button" disabled title={missing}>重新生成</button>{(tab === '' || tab === 'abnormal') && <button type="button" disabled title={missing}>人工修改</button>}</>}
     {canRecut && <button type="button" disabled={busy || !video.id} onClick={() => void perform('recut')}>{busy ? '处理中…' : '重新切割'}</button>}

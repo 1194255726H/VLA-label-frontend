@@ -75,5 +75,5 @@ npm run build:real
 - 网络或整批错误时停止后续批次，刷新已提交数据并展示结果，避免盲目重试。批量返回的节点不一致等逐条错误保留明细。
 - 生产项目和数据集的“更多操作 → 加急”提供 AI 预处理、AI 描述两个可独立勾选的选项。打开弹窗时从详情接口读取自身开关，保存由对应的 `PATCH /ai-urgent-switches` 响应确认。两级列表在 `has_urgent_pre_annotation`、`has_urgent_model_description`、`pre_annotation_urgent_enabled`、`model_description_urgent_enabled` 任一为 `true` 时，在名称前显示加急标签。
 - AI 预处理排队中或等待重试的任务可以跳过。批量确认弹窗显示可跳过数量，单独列出正在执行、无法跳过的任务数量，仅提交符合条件的任务。单条跳过调用 `POST /api/projects/{pid}/videos/{vid}/pre-annotation/skip`，可选填最多 500 字原因。批量跳过调用 `POST /api/projects/{pid}/pre-annotation/skip`，每批最多 200 条，按 `items[].ok` 逐条统计。
-- 失败 / 已取消的预标注通过单条“跳过 AI 预处理”按钮进入失败放行确认弹窗，调用 `POST /api/projects/{pid}/videos/{vid}/pre-annotation/advance`，保留失败记录。混合批量跳过时，失败或已取消的任务单独统计并逐条放行。弹窗同时显示 AI 描述及其他不符合条件的数据数量和原因。
-- AI 描述的单条和批量跳过入口保持禁用。
+- 失败 / 已取消的预标注通过单条“跳过 AI 预处理”按钮进入失败放行确认弹窗，调用 `POST /api/projects/{pid}/videos/{vid}/pre-annotation/advance`，保留失败记录。混合批量跳过时，失败或已取消的预标注任务单独统计并逐条放行。
+- AI 描述支持批量跳过排队中、等待重试和失败的任务。混合选择时，弹窗按阶段统计可跳过数量，排除执行中的任务。AI 描述调用 `POST /api/projects/{pid}/model-description/skip`，以 `video_ids` 提交每批最多 200 条视频 ID。仅清除接口逐条确认成功的视频勾选。
